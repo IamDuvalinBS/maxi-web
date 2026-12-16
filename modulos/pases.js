@@ -43,14 +43,14 @@ const PMIS = [
 .pt-ic{height:62px;display:grid;place-items:center}.pt-lb{font-weight:800;font-size:.82rem;line-height:1.15;min-height:2.3em;display:flex;align-items:center;justify-content:center}
 .pt-s{font-size:.72rem;font-weight:800;opacity:.8;display:inline-flex;gap:4px;align-items:center}
 .pt-b{background:linear-gradient(#7CFF5B,#22c55e);color:#053b12;font-weight:900;border-radius:10px;padding:7px 10px;font-size:.8rem;box-shadow:0 3px 0 #0d6b2a}
-.pt-c.lock{opacity:.6;filter:saturate(.6)}.pt-c.ready{border-color:#ffd21f;animation:ptp 1.4s ease-in-out infinite}.pt-c.done{border-color:#4ade80}
+.pt-c.lock{opacity:.6;filter:saturate(.6)}.pt-c.ready{border-color:#ffd21f;box-shadow:0 0 16px #ffd21f99}.pt-c.done{border-color:#4ade80}
 .pt-ok{position:absolute;top:-9px;right:-7px;width:28px;height:28px;border-radius:50%;background:#22c55e;border:2px solid #fff;display:grid;place-items:center}
 @keyframes ptp{0%,100%{box-shadow:0 0 10px #ffd21f66}50%{box-shadow:0 0 24px #ffd21fcc}}
 .pt-chip{background:linear-gradient(#ffe45c,#ffb400);color:#3a1d00;font-weight:900;border-radius:8px;padding:3px 10px;font-size:.8rem}
 .pt-ins{display:flex;gap:10px;align-items:center;margin-top:10px}.pt-ins .btn{margin:0 0 0 auto;padding:6px 12px;font-size:.8rem}`;
   document.head.appendChild(e);
 })();
-document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('pt-row')) ptX = e.target.scrollLeft; }, true);
+document.addEventListener('scroll', e => { if (e.target && e.target.classList && e.target.classList.contains('pt-row')) ptX = e.target.scrollLeft; }, { capture: true, passive: true });
 
 // ---- Iconos con color ----
 const ptSvg = (px, b) => `<svg viewBox="0 0 48 48" width="${px}" height="${px}" aria-hidden="true">${b}</svg>`;

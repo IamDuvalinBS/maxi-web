@@ -1,6 +1,6 @@
 // Destacadas (solo owners publican) y lista de owners (verificados)
 let posts = [], owner = false, ownersL = [], ownerUids = new Set(), pf = null;
-const vf = () => '<img class="vf" src="img/verificado.png" alt="Verificado" title="Verificado">';
+const vf = () => '<img loading="lazy" decoding="async" class="vf" src="img/verificado.png" alt="Verificado" title="Verificado">';
 async function checkOwner() { try { owner = (await db.collection('owners').doc(user.uid).get()).exists; } catch (e) { owner = false; } }
 
 // Todos los owners con su foto de perfil (se muestran en Inicio)
@@ -41,7 +41,7 @@ function postHtml(p) {
 const formPost = () => `<section class="card pform"><div class="ti sm">${ic(pf.id ? 'edit' : 'plus', 20)}<span>${pf.id ? 'Editar publicación' : 'Nueva publicación'}</span></div>
   <label class="fl2" for="pt">Título</label><input class="fi" id="pt" maxlength="90" value="${esc(pf.titulo)}" placeholder="Título de la publicación">
   <label class="fl2" for="px">Texto</label><textarea class="fi" id="px" maxlength="2000" rows="5" placeholder="Escribe aquí…">${esc(pf.texto)}</textarea>
-  <div id="pimg" class="pimg">${pf.img ? `<img src="${esc(pf.img)}" alt="Vista previa">` : ''}</div>
+  <div id="pimg" class="pimg">${pf.img ? `<img loading="lazy" decoding="async" src="${esc(pf.img)}" alt="Vista previa">` : ''}</div>
   <div class="row"><label class="btn sec sm" for="pfi">${ic('image', 16)}${pf.img ? 'Cambiar imagen' : 'Agregar imagen'}</label><input id="pfi" type="file" accept="image/*" hidden>${pf.img ? `<button class="btn sec sm" data-a="pquitaimg">Quitar imagen</button>` : ''}</div>
   <label class="fl2" for="pbl">Botón con enlace (opcional)</label>
   <div class="g2s"><input class="fi" id="pbl" maxlength="30" value="${esc(pf.bt)}" placeholder="Texto, ej. Descargar APK"><input class="fi" id="pbu" maxlength="500" inputmode="url" value="${esc(pf.bu)}" placeholder="https://…"></div>

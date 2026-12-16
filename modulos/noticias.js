@@ -68,7 +68,7 @@ function formNews() {
 }
 function nprevHtml() {
   if (!nf.file) return '';
-  return nf.tp === 'video' ? `<video src="${nf.prev}" controls playsinline muted></video>` : `<img src="${nf.prev}" alt="Vista previa">`;
+  return nf.tp === 'video' ? `<video src="${nf.prev}" controls playsinline muted></video>` : `<img loading="lazy" decoding="async" src="${nf.prev}" alt="Vista previa">`;
 }
 function syncNf() { if (!nf || !$('#nti')) return; nf.titulo = $('#nti').value; nf.texto = $('#ntx').value; nf.enlace = $('#nen').value; }
 function nSoltar() { if (nf && nf.prev) URL.revokeObjectURL(nf.prev); nf = null; }
@@ -127,8 +127,8 @@ function pintaArt() {
     if (e && e.yt) media = `<div class="yt"><iframe src="https://www.youtube-nocookie.com/embed/${e.yt}" title="Video" loading="lazy" decoding="async" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`;
     else if (e && e.dir) media = `<video class="nmedia" src="${esc(e.dir)}" controls playsinline preload="metadata"${th ? ` poster="${esc(th)}"` : ''}></video>`;
   } else if (d.np) {
-    if (d.tp === 'video') media = nd.media ? `<video class="nmedia" src="${nd.media}" controls playsinline${th ? ` poster="${esc(th)}"` : ''}></video>` : `<div class="nload">${th ? `<img src="${esc(th)}" alt="">` : ''}<span>Cargando video…</span></div>`;
-    else media = `<img class="nmedia" src="${nd.media || th}" alt="${esc(d.titulo)}"${nd.media ? '' : ' style="filter:blur(2px)"'}>`;
+    if (d.tp === 'video') media = nd.media ? `<video class="nmedia" src="${nd.media}" controls playsinline${th ? ` poster="${esc(th)}"` : ''}></video>` : `<div class="nload">${th ? `<img loading="lazy" decoding="async" src="${esc(th)}" alt="">` : ''}<span>Cargando video…</span></div>`;
+    else media = `<img loading="lazy" decoding="async" class="nmedia" src="${nd.media || th}" alt="${esc(d.titulo)}"${nd.media ? '' : ' style="filter:blur(2px)"'}>`;
   }
   const tg = tagOf(d.tag), mio = user && (d.uid === user.uid || owner);
   el.innerHTML = `<article class="card ndet">${media}<div class="nbody">${tg ? `<span class="ntag" style="background:${tg[2]}">${tg[1]}</span>` : ''}<h1>${esc(d.titulo)}</h1>
