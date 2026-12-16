@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NAV = [['inicio','home','Inicio','Menú'],['juegos','game','Juegos','Menú'],['misiones','target','Misiones','Menú'],['chats','chat','Chats','Social'],['noticias','news','Noticias','Social'],['bot','bot','Comandos','Social'],['assets','crown','Assets','Owners'],['perfil','user','Mi perfil','Social']];
+const NAV = [['inicio','home','Inicio','Menú'],['juegos','game','Juegos','Menú'],['misiones','target','Misiones','Menú'],['chats','chat','Chats','Social'],['noticias','news','Noticias','Social'],['bot','bot','Comandos','Social'],['api','bot','API de GIFs','Social'],['assets','crown','Assets','Owners'],['perfil','user','Mi perfil','Social']];
 const ESTILOS = [['sticker', 'Sticker', '#6c47ff', '#ffc933'], ['neon', 'Neón', '#ff2e9a', '#17e4ff'], ['ocean', 'Océano', '#0284c7', '#5eead4'], ['sakura', 'Sakura', '#db2777', '#ffb3d1'], ['bosque', 'Bosque', '#15803d', '#bef264'], ['grafito', 'Grafito', '#4f46e5', '#f4f4f5']];
 const estiloAct = () => document.documentElement.dataset.estilo || 'sticker';
 function setEstilo(e) {
@@ -95,6 +95,7 @@ const PAGES = {
   },
   misiones: () => misionesView(),
   assets: () => assetsView(),
+  api: () => apiView(),
   chats: () => chatsView(),
   ia: () => iaView(),
   canal: () => canalView(),

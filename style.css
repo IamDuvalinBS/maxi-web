@@ -716,6 +716,14 @@ html[data-estilo=grafito]:not([data-theme=light]){--bg:#121212;--s1:#1c1c1e;--s2
 @keyframes asw{to{background-position:-200% 0}}
 @keyframes aspin{to{rotate:360deg}}
 @media (prefers-reduced-motion:reduce){#as,#as *{animation:none!important;transition:none!important}}
+/* API */
+.apg h3{font-size:.95rem;margin:16px 0 8px}
+.apg code,.aplink code{display:block;overflow-wrap:anywhere;font:12px/1.6 ui-monospace,monospace;user-select:all}
+.apg>code{padding:10px 12px;border-radius:12px;border:2px dashed var(--c1)}
+.apg pre{background:#0b1116;color:#e8eef2;border-radius:16px;padding:14px;overflow-x:auto;touch-action:pan-x pan-y;font:12px/1.8 ui-monospace,monospace;user-select:text}
+.apg .astabs{margin:0 0 10px;display:flex;gap:8px}
+.aplink{display:flex;align-items:center;gap:10px;padding:12px 14px;margin-bottom:14px;background:var(--s1);border:2px solid var(--bd);border-radius:18px}
+.aplink span{flex:1;min-width:0}.aplink .asbtn{margin:0;padding:10px 14px}
 /* Assets con la estética del sitio */
 #as{background:var(--bg);color:var(--tx)}
 .asmain{background:none}

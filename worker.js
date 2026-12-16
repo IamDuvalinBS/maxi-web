@@ -645,6 +645,43 @@ function demasiado(request, ruta) {
   return ++v[0] > max;
 }
 
+// API pública de assets:  /api/assets/<id> (un archivo al azar)  y  /api/assets/<id>/<item> (el archivo)
+const FS = `https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/assets/`;
+const FS_KEY = "AIzaSyAcS58AJUF-S3R2duqd8PycGFHWwjZYLng"; // la misma clave web de config.js
+export async function apiAssets(url) {
+  const [id, item, mas] = url.pathname.slice("/api/assets/".length).split("/");
+  const cors = { "access-control-allow-origin": "*" };
+  const falla = (error, status) => new Response(JSON.stringify({ ok: false, error }), { status, headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+  if (mas !== undefined || !/^[a-z0-9_-]{2,24}$/.test(id) || (item && !/^\w{1,40}$/.test(item))) return falla("ruta no válida", 400);
+  const cache = globalThis.caches?.default;
+  const lee = async (ruta, extra, segundos) => {
+    const u = `${FS}${ruta}?key=${FS_KEY}${extra}`;
+    const r = await fetch(u, { cf: { cacheTtl: segundos, cacheEverything: true } });
+    if (!r.ok) throw new Error("firestore " + r.status);
+    return r.json();
+  };
+  try {
+    if (!item) {
+      const docs = (await lee(`${id}/items`, "&pageSize=300&mask.fieldPaths=tipo", 60)).documents || [];
+      if (!docs.length) return falla("carpeta vacía o no existe", 404);
+      const d = docs[Math.floor(Math.random() * docs.length)];
+      return new Response(JSON.stringify({ ok: true, id, tipo: d.fields.tipo.stringValue, url: `${url.origin}/api/assets/${id}/${d.name.split("/").pop()}` }),
+        { headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+    }
+    const clave = new Request(url.origin + url.pathname), guardado = await cache?.match(clave);
+    if (guardado) return guardado;
+    const [meta, partes] = await Promise.all([lee(`${id}/items/${item}`, "", 60), lee(`${id}/items/${item}/partes`, "", 60)]);
+    const trozos = partes.documents.sort((a, b) => a.name.split("/").pop() - b.name.split("/").pop()).map(p => {
+      const t = atob(p.fields.d.bytesValue), u8 = new Uint8Array(t.length);
+      for (let i = 0; i < t.length; i++) u8[i] = t.charCodeAt(i);
+      return u8;
+    });
+    const r = new Response(await new Blob(trozos).arrayBuffer(), { headers: { ...cors, "content-type": meta.fields.tipo.stringValue, "cache-control": "public, max-age=3600" } });
+    await cache?.put(clave, r.clone());
+    return r;
+  } catch (_) { return falla("no se pudo leer", 502); }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -652,6 +689,7 @@ export default {
       const destino = new URL(url.pathname + url.search, FIREBASE);
       return fetch(new Request(destino, request), { redirect: "manual" });
     }
+    if (url.pathname.startsWith("/api/assets/") && request.method === "GET") return apiAssets(url);
     const api = url.pathname === "/api/previa" && request.method === "GET" ? "/api/previa" : url.pathname === "/api/ia" && request.method === "POST" ? "/api/ia" : null;
     if (api) {
       if (demasiado(request, api)) return new Response(JSON.stringify({ error: "Demasiadas peticiones. Espera un momento." }), { status: 429, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "30", "cache-control": "no-store" } });
