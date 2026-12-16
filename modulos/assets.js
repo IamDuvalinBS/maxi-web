@@ -109,38 +109,50 @@ async function asComprime(f) {
 }
 
 // ───────── guía de la API (la ve cualquiera) ─────────
-const asLink = id => `${location.origin}/api/assets/${id}`;
-const asCodigo = (id, ts) => `// Pide un archivo al azar de la carpeta y mándalo
-${ts ? "import type { WASocket } from '@whiskeysockets/baileys'\n\ntype Asset = { ok: boolean; url: string; tipo: string }\n\nexport async function enviar(sock: WASocket, chat: string, id: string) {" : 'export async function enviar(sock, chat, id) {'}
-  const res = await fetch('${location.origin}/api/assets/' + id)
-  const data = ${ts ? '(await res.json()) as Asset' : 'await res.json()'}
-  if (!data.ok) return sock.sendMessage(chat, { text: 'No hay archivos' })
-
-  const archivo = { url: data.url }
-  return sock.sendMessage(chat, data.tipo === 'video/mp4'
-    ? { video: archivo, gifPlayback: true }
-    : { image: archivo })
+const asLink = id => `${location.origin}/api/assets/${id}?key=${AS.key || 'TU_API_KEY'}`;
+const asAzar = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
+const asNom = c => c ? c.nombre || c.id : '';
+const asDe = id => (AS.lista || []).find(c => c.id === id);
+// Key del usuario (una, se crea sola) y lista de secciones
+async function asMiKey() {
+  if (AS.uid === user.uid) return;
+  AS.uid = user.uid; AS.key = null; AS.secs = null;
+  try {
+    const q = await db.collection('apikeys').where('uid', '==', user.uid).limit(1).get();
+    if (!q.empty) AS.key = q.docs[0].id;
+    else { const k = 'mb_' + asAzar(24); await db.collection('apikeys').doc(k).set({ uid: user.uid, creado: Date.now() }); AS.key = k; }
+    render(); asPinta();
+    const r = await (await fetch('/api/assets?key=' + AS.key)).json();
+    if (!r.ok) toast(r.error);
+    AS.secs = r.secciones || [];
+  } catch (e) { AS.uid = null; toast(errMsg(e)); return; }
+  render(); asPinta();
 }
-
-// Úsalo en tu comando:
-// await enviar(sock, chat, '${id}')`;
-const asColorea = c => c.split(/(\/\/.*|'[^'\n]*'|\b(?:import|type|from|export|default|async|await|const|return|satisfies)\b|\b[A-Za-z_]\w*(?=\())/).map((p, i) =>
-  i % 2 ? `<span class="${p[0] === '/' ? 'cc' : p[0] === "'" ? 'cs' : /^(import|type|from|export|default|async|await|const|return|satisfies)$/.test(p) ? 'ck' : 'cf'}">${esc(p)}</span>` : esc(p)).join('');
+const AS_LANG = { curl: 'cURL', js: 'JavaScript', ts: 'TypeScript', py: 'Python' };
+const asCodigo = (id, l) => ({
+  curl: `curl "${asLink(id)}"`,
+  js: `const res = await fetch('${asLink(id)}')\nconst data = await res.json()\n\nif (data.ok) console.log(data.url) // tu gif o foto`,
+  ts: `type Asset = { ok: boolean; id: string; tipo: string; url: string }\n\nconst res = await fetch('${asLink(id)}')\nconst data = (await res.json()) as Asset\n\nif (data.ok) console.log(data.url) // tu gif o foto`,
+  py: `import requests\n\ndata = requests.get('${asLink(id)}').json()\n\nif data['ok']:\n    print(data['url'])  # tu gif o foto`
+})[l];
+const asColorea = c => c.split(/('[^'\n]*'|"[^"\n]*"|\/\/.*|#.*|\b(?:import|type|const|await|if|as|true|false)\b|\b\d+\b|\b[A-Za-z_]\w*(?=\())/).map((p, i) =>
+  i % 2 ? `<span class="${/^(\/\/|#)/.test(p) ? 'cc' : /^['"]/.test(p) ? 'cs' : /^(import|type|const|await|if|as)$/.test(p) ? 'ck' : 'cf'}">${esc(p)}</span>` : esc(p)).join('');
 
 function apiGuia() {
-  const id = AS.id || 'keke';
-  return `<div class="apg"><h2>Usa estos GIFs en tu bot</h2><p>No necesitas cuenta de Firebase ni llaves. Tu bot pide un link y la página le responde con un archivo al azar.</p>
-    <h3>1. Elige la carpeta y pide el link</h3><code>${esc(asLink(id))}</code>
-    <h3>2. Esto te responde</h3><pre>${asColorea(`{ 'ok': true, 'tipo': 'video/mp4', 'url': '…' }`)}</pre>
-    <h3>3. Pega esto en tu bot (Baileys, Node 18 o más)</h3>
-    <div class="astabs"><button class="btn sm${AS.ts ? ' sec' : ''}" data-a="apjs">JavaScript</button><button class="btn sm${AS.ts ? '' : ' sec'}" data-a="apts">TypeScript</button></div>
-    <pre>${asColorea(asCodigo(id, AS.ts))}</pre><button class="btn" data-a="apcopia">Copiar código</button></div>`;
+  const id = AS.id || AS.secs?.[0]?.id || 'ID', l = AS.lang || 'curl';
+  const resp = `{\n  "ok": true,\n  "id": "${id}",\n  "tipo": "video/mp4",\n  "url": "${location.origin}/api/assets/${id}/abc123?key=..."\n}`;
+  return `<div class="apg"><h2>Guía de inicio</h2><p>Pide el link con el ID de una sección y tu key, y recibes un archivo al azar.</p>
+    <div class="aplink"><span><b>Tu API key</b><code>${esc(AS.key || 'Creando…')}</code></span><button class="asbtn" data-a="apkey">Copiar</button></div>
+    <h3>Secciones</h3><div class="apsecs">${!AS.secs ? '<p>Cargando…</p>' : AS.secs.map(c => `<button data-a="apid" data-id="${esc(c.id)}"><b>${esc(c.nombre)}</b><code>ID: ${esc(c.id)}</code><small>${c.archivos} archivos · copiar ID</small></button>`).join('') || '<p>Aún no hay secciones.</p>'}</div>
+    <div class="apbox"><nav>${Object.entries(AS_LANG).map(([k, n]) => `<button class="${k === l ? 'on' : ''}" data-a="apl" data-l="${k}">${n}</button>`).join('')}<button data-a="apcopia" aria-label="Copiar código">⧉</button></nav><pre>${asColorea(asCodigo(id, l))}</pre></div>
+    <div class="apbox"><header><b>● 200 OK</b><small>application/json</small></header><pre>${asColorea(resp)}</pre></div>
+    <p><b>url</b> es el archivo, úsalo donde tu bot mande imágenes o videos. Si <b>tipo</b> es video/mp4, mándalo como GIF.</p></div>`;
 }
-const apiView = () => `<section class="card">${apiGuia()}</section>`;
-MODS.push(async (a) => {
-  if (!['apjs', 'apts', 'apcopia', 'aplink'].includes(a)) return false;
-  if (a === 'apjs' || a === 'apts') { AS.ts = a === 'apts'; render(); asPinta(); return true; }
-  try { await navigator.clipboard.writeText(a === 'aplink' ? asLink(AS.id) : asCodigo(AS.id || 'keke', AS.ts)); toast('Copiado'); } catch (_) { toast('No se pudo copiar'); }
+const apiView = () => { queueMicrotask(asMiKey); return `<section class="card">${apiGuia()}</section>`; };
+MODS.push(async (a, t) => {
+  if (!['apl', 'apcopia', 'aplink', 'apkey', 'apid'].includes(a)) return false;
+  if (a === 'apl') { AS.lang = t.dataset.l; render(); asPinta(); return true; }
+  try { await navigator.clipboard.writeText(a === 'aplink' ? asLink(AS.id) : a === 'apkey' ? AS.key : a === 'apid' ? t.dataset.id : asCodigo(AS.id || AS.secs?.[0]?.id || 'ID', AS.lang || 'curl')); toast('Copiado'); } catch (_) { toast('No se pudo copiar'); }
   return true;
 });
 
@@ -151,23 +163,38 @@ function asCuerpo() {
     const l = AS.lista;
     return `<header><a class="asi" href="#inicio" aria-label="Salir">${ic('close', 22)}</a>${logo()}<b>${brand()}</b><span class="sp"></span><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
     <div class="asscroll"><div class="ti">${ic('crown', 24, 'yl')}<span>Assets del bot</span></div><p>${l ? `${l.length} carpetas, ${l.reduce((n, c) => n + (c.n || 0), 0)} archivos` : 'Abriendo…'}</p>
-    <div class="asg">${(l || []).map(c => `<button class="asf" data-a="asopen" data-id="${esc(c.id)}"><span>${c.portada ? asMedia(c.portada) : `<em>${esc(c.id[0])}</em>`}</span><b>.${esc(c.id)}</b><small>${c.n || 0} archivos</small></button>`).join('')}</div>
+    <div class="asg">${(l || []).map(c => `<button class="asf" data-a="asopen" data-id="${esc(c.id)}"><span>${c.portada ? asMedia(c.portada) : `<em>${esc(asNom(c)[0])}</em>`}</span><b>.${esc(asNom(c))}</b><code>ID: ${esc(c.id)}</code><small>${c.n || 0} archivos</small></button>`).join('')}</div>
     ${l && !l.length ? '<p>Todavía no hay carpetas. Crea la primera, por ejemplo keke.</p>' : ''}</div>
     <button class="asfab" data-a="asnueva">${ic('plus', 22)} Nueva carpeta</button>`;
   }
   const l = AS.items;
-  return `<header><button class="asi" data-a="asback" aria-label="Volver">‹</button><b>.${esc(AS.id)}</b><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
-  <div class="asscroll"><div class="aplink"><span><b>Link de esta carpeta</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div>${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
+  return `<header><button class="asi" data-a="asback" aria-label="Volver">‹</button><b>.${esc(asNom(asDe(AS.id)) || AS.id)}</b><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
+  <div class="asscroll"><div class="aplink"><span><b>ID: ${esc(AS.id)}</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div>${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
   ${l.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${l.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
   <label class="asfab">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
 }
 function asHoja() {
   const h = AS.hoja, id = AS.id || 'keke';
-  if (h === 'nueva') return `${asX('ascierra')}<h2>Nueva carpeta</h2><div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-label="ID"></div><p>Ese será el comando del bot.</p><button class="asbtn full" data-a="asnew">Crear carpeta</button>`;
+  if (h === 'nueva') return `${asX('ascierra')}<h2>Nueva sección</h2><div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-label="Nombre"></div><p>El ID se genera solo.</p><button class="asbtn full" data-a="asnew">Crear carpeta</button>`;
   if (h === 'ayuda') return `${asX('ascierra')}${apiGuia()}`;
   const it = h && AS.items && AS.items.find(x => x.id === h);
   return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
 }
+// Cada capa abierta (carpeta, panel) suma un paso al historial para que "atrás" solo cierre esa capa
+let asHist = 0, asIgnora = false;
+function asAtras() {
+  if (page() !== 'assets') return;
+  const quiero = (AS.id ? 1 : 0) + (AS.hoja ? 1 : 0);
+  while (asHist < quiero) { history.pushState({ as: ++asHist }, ''); }
+  if (asHist > quiero) { const n = quiero - asHist; asHist = quiero; asIgnora = true; history.go(n); }
+}
+addEventListener('popstate', () => {
+  if (asIgnora) { asIgnora = false; return; }
+  if (!asHist || page() !== 'assets') return;
+  asHist--;
+  if (AS.hoja) AS.hoja = null; else AS.id = null;
+  asPinta();
+});
 let asRoot;
 function asPinta() {
   const ver = page() === 'assets' && user && owner;
@@ -179,6 +206,7 @@ function asPinta() {
   }
   asRoot.hidden = !ver;
   if (!ver) return;
+  asAtras();
   const bs = getComputedStyle(document.body);
   asRoot.style.background = bs.background;
   const [main, , hoja] = asRoot.children, a = asCuerpo(), b = asHoja();
@@ -189,10 +217,10 @@ function asPinta() {
 }
 function assetsView() {
   if (!owner) return `<section class="card"><p class="mu">Esta sección es solo para owners.</p></section>`;
-  queueMicrotask(() => { asPinta(); if (!AS.lista && !AS.pide) { AS.pide = true; asCarga(); } });
+  queueMicrotask(() => { asMiKey(); asPinta(); if (!AS.lista && !AS.pide) { AS.pide = true; asCarga(); } });
   return '';
 }
-addEventListener('hashchange', () => { AS.hoja = null; asPinta(); });
+addEventListener('hashchange', () => { if (page() !== 'assets') { AS.hoja = null; AS.id = null; asHist = 0; } asPinta(); });
 document.addEventListener('change', e => { if (e.target.id === 'asfile' && e.target.files.length) asSube(e.target.files); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'asid') document.querySelector('[data-a=asnew]').click();
@@ -202,18 +230,19 @@ MODS.push(async (a, t) => {
   if (!a.startsWith('as')) return false;
   if (!owner) return true;
   try {
-    if (a === 'asayuda') AS.hoja = 'ayuda';
+    if (a === 'asayuda') { AS.hoja = 'ayuda'; asMiKey(); }
     else if (a === 'asnueva') AS.hoja = 'nueva';
     else if (a === 'ascierra') AS.hoja = null;
     else if (a === 'asjs' || a === 'asts') { AS.ts = a === 'asts'; AS.hoja = 'codigo'; }
     else if (a === 'ascopia') { await navigator.clipboard.writeText(asCodigo(AS.id || 'keke', AS.ts)); toast('Código copiado'); }
     else if (a === 'asver') AS.hoja = t.dataset.id;
     else if (a === 'asnew') {
-      const id = $('#asid').value.trim().toLowerCase().replace(/^\./, '');
-      if (!/^[a-z0-9_-]{2,24}$/.test(id)) { toast('ID de 2 a 24 caracteres: letras, números, - o _'); return true; }
-      if ((await asRef(id).get()).exists) toast('Ese ID ya existe, te lo abro.');
-      else await asRef(id).set({ n: 0, por: user.uid, creado: Date.now() });
-      AS.hoja = null; document.activeElement.blur(); asCarga(); asAbre(id);
+      const nombre = $('#asid').value.trim().toLowerCase().replace(/^\./, '');
+      if (!/^[a-z0-9_-]{2,24}$/.test(nombre)) { toast('Nombre de 2 a 24 caracteres: letras, números, - o _'); return true; }
+      let id = (AS.lista || []).find(c => asNom(c) === nombre)?.id;
+      if (id) toast('Ya existe, te la abro.');
+      else { id = asAzar(8); await asRef(id).set({ nombre, n: 0, por: user.uid, creado: Date.now() }); }
+      AS.hoja = null; document.activeElement.blur(); await asCarga(); asAbre(id);
     }
     else if (a === 'asopen') asAbre(t.dataset.id);
     else if (a === 'asback') { AS.id = null; }

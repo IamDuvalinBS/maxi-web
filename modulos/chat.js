@@ -282,30 +282,42 @@ const esc_o = uid => (typeof esOwner === 'function' && esOwner(uid)) ? ' ' + vf(
 function chatView() {
   const p = perfs[otro()], esBot = otro() === 'bot';
   setTimeout(startChat, 0);
-  return `<section class="chatfull" id="cf"><div class="chh"><a href="#chats" class="ib" aria-label="Volver">${ic('back', 26)}</a><a class="avl" href="${perfHref()}" aria-label="Ver perfil">${avOf(p || {}, 44, 1)}</a><a class="chn" href="${perfHref()}"><b>${esc((p && p.nombre) || 'Chat')}${esc_o(otro())}</b><small class="chs" id="chs"></small></a><span class="chx">${esBot ? '' : `<button class="ib" data-a="efim" aria-label="Mensajes temporales">${ic('clock', 26)}</button>`}<button class="ib pal" data-a="tema" aria-label="Personalizar chat">${ic('palette', 28)}</button></span></div>
+  return `<section class="chatfull" id="cf"><div class="chh"><a href="#chats" class="ib" aria-label="Volver">${ic('back', 26)}</a><a class="avl" href="${perfHref()}" aria-label="Ver perfil">${avOf(p || {}, 44, 1)}</a><a class="chn" href="${perfHref()}"><b>${esc((p && p.nombre) || 'Chat')}${esc_o(otro())}</b><small class="chs" id="chs"></small></a><span class="chx"><button class="ib" data-a="cmenu" aria-label="Menú del chat">${ic('more', 28)}</button></span></div>
     <div id="tm" class="opts" hidden></div><div class="mw"><div id="msgs" class="msgs"></div><button id="fab" class="fab" data-a="fabdown" aria-label="Ir al último mensaje" hidden>${ic('chevd', 22)}<span id="fabn" hidden></span></button></div><div id="pan" class="pan" hidden></div>
     <div id="mnp" style="display:none;flex-wrap:wrap;gap:6px;padding:6px 4px"></div>
     ${esBot ? '' : `<div id="atp" class="atp" hidden><button data-a="adg"><span class="atc" style="background:linear-gradient(135deg,#8c5bff,#e040fb)">${ic('image', 22)}</span>Galería</button><button data-a="adf"><span class="atc" style="background:linear-gradient(135deg,#17e4ff,#2a7bff)">${ic('file', 22)}</span>Archivo</button></div>`}
     <div id="rpb" class="rpb" hidden></div>
     <div class="cmp wa"><div class="cbox">${esBot ? '' : `<button class="ib stb" data-a="pan" aria-label="Stickers">${ic('sticker', 28)}</button>`}<textarea id="cm" rows="1" maxlength="${esBot ? 500 : 1000}" placeholder="${esBot ? 'Escribe un comando, ej: .menu' : 'Mensaje'}" aria-label="Mensaje" autocomplete="off"></textarea>${esBot ? '' : `<button class="ib stb" data-a="atach" aria-label="Adjuntar foto o archivo">${ic('clip', 26)}</button><button class="ib stb" data-a="cam" aria-label="Tomar foto">${ic('camera', 26)}</button>`}</div><button class="snd" data-a="send" aria-label="Enviar">${ic('send', 22)}</button>${esBot ? '' : '<input id="adg" type="file" accept="image/*" hidden><input id="adc" type="file" accept="image/*" capture="environment" hidden><input id="adf" type="file" hidden>'}</div></section>`;
 }
+// fondo del chat con brillo (menos de 100 = más oscuro, más de 100 = más claro)
+function fondoCss(o, c, fb) {
+  const f = FOND.find(x => x[0] === c.fp) || FOND[0];
+  const base = (c.fi && bgImgs[o]) ? `linear-gradient(#0000004d,#0000004d),url("${bgImgs[o]}") center/cover` : f[2];
+  const d = (fb == null ? 100 : fb) - 100; if (!d) return base;
+  const k = d < 0 ? '0,0,0' : '255,255,255', a = Math.min(.9, Math.abs(d) / 100 * (d < 0 ? 1 : .8)).toFixed(2);
+  return `linear-gradient(rgba(${k},${a}),rgba(${k},${a})),${base}`;
+}
 function optsHtml() {
-  const c = getCC(otro());
-  let h = `<div class="ostrip">${OPS.map(([k, i, t, d]) => `<button class="ot${oc.tab === k ? ' on' : ''}" data-a="otab" data-k="${k}">${ic(i, 22)}<b>${t}</b><small>${d}</small></button>`).join('')}</div>`;
+  const c = getCC(otro()), fb = c.fb == null ? 100 : c.fb, mb = c.mb == null ? 100 : c.mb;
+  const sl = (id, t, v, a, b) => `<div class="brr"><span>${t}</span><input id="${id}" type="range" min="${a}" max="${b}" step="1" value="${v}" aria-label="${t}"><b id="${id}v">${v}%</b></div>`;
+  const pv = `<div id="pvw" class="pvw"><div class="bub" style="${waSty(bubOf(c.bt))}">Hola 👋<small>10:24</small></div><div class="bub me" style="${waSty(bubOf(c.bm))}">¡Así se ve!<small>10:25</small></div></div>`;
+  let h = `<i class="grab"></i><div class="otabs">${OPS.map(([k, i, t]) => `<button class="ot${oc.tab === k ? ' on' : ''}" data-a="otab" data-k="${k}">${ic(i, 18)}<b>${t}</b></button>`).join('')}</div>${pv}`;
   if (oc.tab === 'col') h += `<div class="opp"><div class="sws">${COLS.map(x => `<button class="swb${c.col === x[0] ? ' on' : ''}" data-a="setcol" data-k="${x[0]}" style="background:linear-gradient(135deg,${x[2]},${x[3]})" aria-label="${x[1]}" title="${x[1]}"></button>`).join('')}</div></div>`;
   if (oc.tab === 'msg') {
     const cur = oc.who === 'me' ? c.bm : c.bt;
-    h += `<div class="opp"><div class="seg"><button class="${oc.who === 'me' ? 'on' : ''}" data-a="who" data-k="me">Mis mensajes</button><button class="${oc.who === 'ot' ? 'on' : ''}" data-a="who" data-k="ot">Mensajes del otro</button></div><div class="sws bs">${BUB.map(b => `<button class="swm${cur === b[0] ? ' on' : ''}" data-a="setbub" data-k="${b[0]}" style="background:${b[2]};color:${b[3]};${b[4] || ''}" aria-label="${b[1]}" title="${b[1]}">Aa</button>`).join('')}</div></div>`;
+    h += `<div class="opp"><div class="seg"><button class="${oc.who === 'me' ? 'on' : ''}" data-a="who" data-k="me">Mis mensajes</button><button class="${oc.who === 'ot' ? 'on' : ''}" data-a="who" data-k="ot">Del otro</button></div><div class="sws bs">${BUB.map(b => `<button class="swm${cur === b[0] ? ' on' : ''}" data-a="setbub" data-k="${b[0]}" style="background:${b[2]};color:${b[3]};${b[4] || ''}" aria-label="${b[1]}" title="${b[1]}">Aa</button>`).join('')}</div>${sl('brb', 'Brillo', mb, 60, 140)}</div>`;
   }
-  if (oc.tab === 'bg') h += `<div class="opp"><div class="sws">${FOND.map(f => `<button class="swb${!c.fi && c.fp === f[0] ? ' on' : ''}" data-a="setfp" data-k="${f[0]}" style="background:${f[2]}" aria-label="${f[1]}" title="${f[1]}"></button>`).join('')}</div><div class="row"><label class="btn sm" for="bgf">${ic('image', 16)}Elegir de la galería</label><input id="bgf" type="file" accept="image/*" hidden>${c.fi ? `<button class="btn sec sm" data-a="bgquita">Quitar mi foto</button>` : ''}</div></div>`;
+  if (oc.tab === 'bg') h += `<div class="opp"><div class="sws">${FOND.map(f => `<button class="swb${!c.fi && c.fp === f[0] ? ' on' : ''}" data-a="setfp" data-k="${f[0]}" style="background:${f[2]}" aria-label="${f[1]}" title="${f[1]}"></button>`).join('')}</div><div class="row"><label class="btn sm" for="bgf">${ic('image', 16)}Galería</label><input id="bgf" type="file" accept="image/*" hidden>${c.fi ? `<button class="btn sec sm" data-a="bgquita">Quitar mi foto</button>` : ''}</div>${sl('brf', 'Brillo', fb, 30, 130)}</div>`;
   return h;
 }
-function pintaOpts() { const t = $('#tm'); if (t) { t.hidden = !oc.open; if (oc.open) t.innerHTML = optsHtml(); } }
+function pintaOpts() { const t = $('#tm'); if (t) { t.hidden = !oc.open; if (oc.open) { t.innerHTML = optsHtml(); aplicarChat(); } } }
 function aplicarChat() {
   const cf = $('#cf'), el = $('#msgs'); if (!cf || !el) return;
   const o = otro(), c = getCC(o), col = COLS.find(x => x[0] === c.col) || COLS[0], f = FOND.find(x => x[0] === c.fp) || FOND[0];
   if (col[0] === 'auto') { cf.style.removeProperty('--c1'); cf.style.removeProperty('--c2'); } else { cf.style.setProperty('--c1', col[2]); cf.style.setProperty('--c2', col[3]); }
-  el.style.background = (c.fi && bgImgs[o]) ? `linear-gradient(#0000004d,#0000004d),url("${bgImgs[o]}") center/cover` : f[2];
+  const fb = oc.fbL != null ? oc.fbL : (c.fb == null ? 100 : c.fb), mb = oc.mbL != null ? oc.mbL : (c.mb == null ? 100 : c.mb);
+  el.style.background = fondoCss(o, c, fb); cf.style.setProperty('--bb', (mb / 100).toFixed(2));
+  const pv = $('#pvw'); if (pv) pv.style.background = fondoCss(o, c, fb);
 }
 async function loadBg(o) {
   const c = getCC(o); if (!c.fi || bgImgs[o] !== undefined || !db) return;
@@ -608,9 +620,42 @@ window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#ch
 // Tocar fuera de Colores / Stickers / Adjuntar los cierra (sin tener que volver a tocar el icono)
 document.addEventListener('click', e => {
   const t = e.target; if (!t || !t.closest) return;
-  if (t.closest('#tm,#pan,#atp,[data-a="tema"],[data-a="pan"],[data-a="atach"],[data-a="stkdel"]')) return;
+  if (t.closest('#tm,#pan,#atp,#cmo,.mxo,[data-a="tema"],[data-a="pan"],[data-a="atach"],[data-a="stkdel"]')) return;
   const tm = document.getElementById('tm'), pn = document.getElementById('pan'), at = document.getElementById('atp');
   if (tm && !tm.hidden) { oc.open = false; pintaOpts(); }
   if (pn && !pn.hidden) pn.hidden = true;
   if (at && !at.hidden) at.hidden = true;
+});
+
+// ── Menú del chat (⋮) ──
+function cmCierra() { const o = document.getElementById('cmo'); if (o) o.remove(); }
+function cmAbre() {
+  cmCierra();
+  const it = [['tema', 'palette', 'Personalizar chat'], ...(otro() === 'bot' ? [] : [['efim', 'clock', 'Mensajes temporales']]), ['perfil', 'user', 'Ver perfil']];
+  const o = document.createElement('div'); o.id = 'cmo'; o.className = 'cmo'; o.dataset.a = 'cmclose';
+  o.innerHTML = `<div class="cms" data-a="cmkeep">${it.map(x => `<button data-a="cmact" data-k="${x[0]}">${ic(x[1], 20)}<span>${x[2]}</span></button>`).join('')}</div>`;
+  document.body.appendChild(o);
+}
+MODS.push((a, t) => {
+  if (a === 'cmenu') { cmAbre(); return true; }
+  if (a === 'cmclose') { cmCierra(); return true; }
+  if (a === 'cmkeep') return true;
+  if (a === 'cmact') {
+    const k = t.dataset.k; cmCierra();
+    if (k === 'tema') { oc.open = true; const p = $('#pan'), ap = $('#atp'); if (p) p.hidden = true; if (ap) ap.hidden = true; if (!oc.tab) oc.tab = 'col'; pintaOpts(); }
+    else if (k === 'efim') efiAbre();
+    else if (k === 'perfil') location.href = perfHref();
+    return true;
+  }
+});
+// Barras de brillo: se ve en vivo mientras la mueves y se guarda al soltar
+document.addEventListener('input', e => {
+  const t = e.target; if (!t || (t.id !== 'brb' && t.id !== 'brf')) return;
+  const v = +t.value, l = document.getElementById(t.id + 'v'); if (l) l.textContent = v + '%';
+  if (t.id === 'brb') oc.mbL = v; else oc.fbL = v;
+  aplicarChat();
+});
+document.addEventListener('change', e => {
+  const t = e.target; if (!t || (t.id !== 'brb' && t.id !== 'brf')) return;
+  const v = +t.value; if (t.id === 'brb') { oc.mbL = null; setCC({ mb: v }); } else { oc.fbL = null; setCC({ fb: v }); }
 });
