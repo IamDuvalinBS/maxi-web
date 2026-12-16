@@ -635,3 +635,34 @@ html[data-estilo=grafito]:not([data-theme=light]){--bg:#121212;--s1:#1c1c1e;--s2
 @keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}}
 @keyframes fin{from{opacity:0}}
 @keyframes sup{from{transform:translateY(28px);opacity:0}}
+
+/* ===== Chats v2: otra interfaz (cabecera y campo flotantes, fondo con puntitos, burbujas nuevas) ===== */
+.chatfull{background:var(--bg)}
+.chh{margin:8px 10px 0;padding:7px 10px;gap:8px;background:var(--s1);border:2px solid var(--bd);border-radius:20px;box-shadow:var(--sh)}
+.msgs{margin:8px 0 0;padding:12px 12px 10px}
+[data-theme=light] .msgs{color:var(--tx)}[data-theme=light] .msgs .vacio{color:var(--mu)}
+.bub{border:0;box-shadow:0 2px 0 #00000055;border-radius:20px 20px 20px 4px;padding:8px 14px 5px;font-size:.96rem;line-height:1.35}
+.bub.me{border-radius:20px 20px 4px 20px}
+.bub small{font-size:.66rem}
+.bub:not(.me){border:2px solid var(--bd);padding:6px 12px 3px}
+.chatfull .cmp{background:transparent;border-top:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom));gap:8px}
+.chatfull .cbox{background:var(--s1);border:2px solid var(--bd);border-radius:26px;box-shadow:var(--sh)}
+.chatfull .snd{width:48px;height:48px;border-radius:50%}
+/* responder: más chico */
+.qte{font-size:.74em;padding:3px 8px;margin-bottom:4px;border-radius:8px;-webkit-line-clamp:2;line-height:1.25}
+.qte b{font-size:.95em}
+.rpb{margin:4px 10px 0;padding:4px 4px 4px 10px;border-radius:14px;gap:8px}
+.rpt b{font-size:.74rem}.rpt small{font-size:.76rem}
+/* fotos: sin globo ni bordes */
+.bub.foto{background:none;border:0;box-shadow:none;padding:0;min-width:0}
+.bub.foto .mimg{margin:0;border-radius:18px;display:block}
+.bub.foto small{position:absolute;right:8px;bottom:8px;margin:0;padding:2px 9px;border-radius:10px;background:#000000a6;color:#fff;opacity:1}
+.bub.foto .mxb{top:6px;right:6px;background:#0009;color:#fff}
+.bub.fcap{padding:4px 4px 5px}
+.bub.fcap .mimg{border-radius:15px;margin-bottom:5px}
+.bub.fcap small,.bub.fcap .qte,.bub.fcap>span{margin-left:8px;margin-right:8px}
+/* visor de fotos con aire alrededor */
+.lbx{box-sizing:border-box;padding:calc(76px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+.lbx img{border-radius:18px;box-shadow:0 10px 40px #000c}
+.lbb{padding:calc(14px + env(safe-area-inset-top)) 16px 12px}
+.lbb .ib{width:46px;height:46px;padding:0;border-radius:50%;background:#ffffff22;color:#fff}
