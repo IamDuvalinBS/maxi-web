@@ -108,40 +108,41 @@ async function asComprime(f) {
   finally { if (enc && enc.state !== 'closed') enc.close(); if (dec) dec.close(); }
 }
 
-// ───────── ejemplo general: cómo cualquier bot saca los GIFs de la página ─────────
-const asCodigo = (id, ts) => `// PASO 1: conecta tu bot al mismo Firebase de la página (solo una vez)
-import { readFileSync } from 'node:fs'
-import { initializeApp, cert } from 'firebase-admin/app'
-import { getFirestore } from 'firebase-admin/firestore'
-${ts ? "import type { WASocket } from '@whiskeysockets/baileys'\n" : ''}
-// La llave se descarga en Firebase. Guárdala fuera del repo
-const llave = JSON.parse(readFileSync('../llave-firebase.json', 'utf8'))
-initializeApp({ credential: cert(llave) })
-const db = getFirestore()
+// ───────── guía de la API (la ve cualquiera) ─────────
+const asLink = id => `${location.origin}/api/assets/${id}`;
+const asCodigo = (id, ts) => `// Pide un archivo al azar de la carpeta y mándalo
+${ts ? "import type { WASocket } from '@whiskeysockets/baileys'\n\ntype Asset = { ok: boolean; url: string; tipo: string }\n\nexport async function enviar(sock: WASocket, chat: string, id: string) {" : 'export async function enviar(sock, chat, id) {'}
+  const res = await fetch('${location.origin}/api/assets/' + id)
+  const data = ${ts ? '(await res.json()) as Asset' : 'await res.json()'}
+  if (!data.ok) return sock.sendMessage(chat, { text: 'No hay archivos' })
 
-// PASO 2: trae un archivo al azar de la carpeta que pidas
-${ts ? 'async function traerGif(id: string) {' : 'async function traerGif(id) {'}
-  const lista = await db.collection('assets').doc(id).collection('items').get()
-  if (lista.empty) return null
-  const item = lista.docs[Math.floor(Math.random() * lista.size)]
-
-  // El archivo está guardado en trozos: se ordenan y se unen
-  const partes = await item.ref.collection('partes').get()
-  const archivo = Buffer.concat(
-    partes.docs.sort((a, b) => Number(a.id) - Number(b.id)).map(p => p.data().d)
-  )
-  return item.data().tipo === 'video/mp4'
+  const archivo = { url: data.url }
+  return sock.sendMessage(chat, data.tipo === 'video/mp4'
     ? { video: archivo, gifPlayback: true }
-    : { image: archivo }
+    : { image: archivo })
 }
 
-// PASO 3: llámalo desde cualquier comando, cambiando el ID
-${ts ? 'export async function responder(sock: WASocket, chat: string) {' : 'export async function responder(sock, chat) {'}
-  const gif = await traerGif('${id}') // el nombre de tu carpeta
-  await sock.sendMessage(chat, gif ?? { text: 'Carpeta vacía' })
-}`;
+// Úsalo en tu comando:
+// await enviar(sock, chat, '${id}')`;
 const asColorea = c => c.split(/(\/\/.*|'[^'\n]*'|\b(?:import|type|from|export|default|async|await|const|return|satisfies)\b|\b[A-Za-z_]\w*(?=\())/).map((p, i) =>
   i % 2 ? `<span class="${p[0] === '/' ? 'cc' : p[0] === "'" ? 'cs' : /^(import|type|from|export|default|async|await|const|return|satisfies)$/.test(p) ? 'ck' : 'cf'}">${esc(p)}</span>` : esc(p)).join('');
+
+function apiGuia() {
+  const id = AS.id || 'keke';
+  return `<div class="apg"><h2>Usa estos GIFs en tu bot</h2><p>No necesitas cuenta de Firebase ni llaves. Tu bot pide un link y la página le responde con un archivo al azar.</p>
+    <h3>1. Elige la carpeta y pide el link</h3><code>${esc(asLink(id))}</code>
+    <h3>2. Esto te responde</h3><pre>${asColorea(`{ 'ok': true, 'tipo': 'video/mp4', 'url': '…' }`)}</pre>
+    <h3>3. Pega esto en tu bot (Baileys, Node 18 o más)</h3>
+    <div class="astabs"><button class="btn sm${AS.ts ? ' sec' : ''}" data-a="apjs">JavaScript</button><button class="btn sm${AS.ts ? '' : ' sec'}" data-a="apts">TypeScript</button></div>
+    <pre>${asColorea(asCodigo(id, AS.ts))}</pre><button class="btn" data-a="apcopia">Copiar código</button></div>`;
+}
+const apiView = () => `<section class="card">${apiGuia()}</section>`;
+MODS.push(async (a) => {
+  if (!['apjs', 'apts', 'apcopia', 'aplink'].includes(a)) return false;
+  if (a === 'apjs' || a === 'apts') { AS.ts = a === 'apts'; render(); asPinta(); return true; }
+  try { await navigator.clipboard.writeText(a === 'aplink' ? asLink(AS.id) : asCodigo(AS.id || 'keke', AS.ts)); toast('Copiado'); } catch (_) { toast('No se pudo copiar'); }
+  return true;
+});
 
 // ───────── pantalla ─────────
 const asX = a => `<button class="asi" data-a="${a}" aria-label="Cerrar">${ic('close', 22)}</button>`;
@@ -156,18 +157,14 @@ function asCuerpo() {
   }
   const l = AS.items;
   return `<header><button class="asi" data-a="asback" aria-label="Volver">‹</button><b>.${esc(AS.id)}</b><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
-  <div class="asscroll">${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
+  <div class="asscroll"><div class="aplink"><span><b>Link de esta carpeta</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div>${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
   ${l.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${l.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
   <label class="asfab">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
 }
 function asHoja() {
   const h = AS.hoja, id = AS.id || 'keke';
   if (h === 'nueva') return `${asX('ascierra')}<h2>Nueva carpeta</h2><div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-label="ID"></div><p>Ese será el comando del bot.</p><button class="asbtn full" data-a="asnew">Crear carpeta</button>`;
-  if (h === 'ayuda') return `${asX('ascierra')}<h2>¿Cómo saca el bot los GIFs?</h2><p>La página los guarda y el bot los lee de la misma base de datos. Sirve con cualquier comando.</p>
-    <ol class="aspasos"><li><b>Aquí en la página</b>Crea una carpeta. Su nombre es el ID, por ejemplo ${esc(id)}.</li><li><b>En Firebase</b>Descarga la llave en Configuración del proyecto, Cuentas de servicio. No la subas a GitHub.</li><li><b>En tu bot</b>Conéctalo con esa llave, pide la carpeta por su ID y manda lo que te devuelva.</li></ol>
-    <p>Mira el ejemplo completo y adáptalo a tu forma de escribir comandos:</p>
-    <button class="ascard" data-a="asjs"><i>JS</i>Ejemplo en JavaScript</button><button class="ascard" data-a="asts"><i>TS</i>Ejemplo en TypeScript</button>`;
-  if (h === 'codigo') return `<div class="asbar">${asX('asayuda')}<b>Ejemplo en ${AS.ts ? 'TypeScript' : 'JavaScript'}</b><button class="asi" data-a="ascopia" aria-label="Copiar">⧉</button></div><pre>${asColorea(asCodigo(id, AS.ts))}</pre>`;
+  if (h === 'ayuda') return `${asX('ascierra')}${apiGuia()}`;
   const it = h && AS.items && AS.items.find(x => x.id === h);
   return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
 }
