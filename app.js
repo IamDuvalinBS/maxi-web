@@ -1,6 +1,15 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NAV = [['inicio','home','Inicio','Menú'],['juegos','game','Juegos','Menú'],['misiones','target','Misiones','Menú'],['chats','chat','Chats','Social'],['noticias','news','Noticias','Social'],['bot','bot','Comandos','Social'],['perfil','user','Mi perfil','Social']];
+const ESTILOS = [['sticker', 'Sticker', '#6c47ff', '#ffc933'], ['neon', 'Neón', '#ff2e9a', '#17e4ff'], ['ocean', 'Océano', '#0284c7', '#5eead4'], ['sakura', 'Sakura', '#db2777', '#ffb3d1'], ['bosque', 'Bosque', '#15803d', '#bef264'], ['grafito', 'Grafito', '#4f46e5', '#f4f4f5']];
+const estiloAct = () => document.documentElement.dataset.estilo || 'sticker';
+function setEstilo(e) {
+  const x = ESTILOS.find(s => s[0] === e); if (!x) return;
+  document.documentElement.dataset.estilo = e; try { localStorage.setItem('estilo', e); } catch (_) {}
+  const m = document.querySelector('meta[name=theme-color]'), bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); if (m && bg) m.content = bg;
+  render(); toast('Estilo: ' + x[1]);
+}
+const estiloCard = () => `<section class="card"><div class="ti">${ic('gift', 22)}<span>Estilo de la página</span></div><p class="mu">Elige cómo se ve todo. Se guarda en este dispositivo.</p><div class="esg">${ESTILOS.map(s => `<button class="es${s[0] === estiloAct() ? ' on' : ''}" data-a="estilo" data-e="${s[0]}"><i style="background:linear-gradient(135deg,${s[2]} 50%,${s[3]} 50%)"></i>${s[1]}</button>`).join('')}</div></section>`;
 let fb = null, db = null, user = null, perfil = null, ready = false, pendingName = '', authMode = 'in';
 try { if (window.firebase && C.firebase && C.firebase.apiKey) { firebase.initializeApp(C.firebase); fb = firebase.auth(); db = firebase.firestore(); try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (_) {} } } catch (e) { fb = null; db = null; }
 
@@ -57,8 +66,14 @@ function renderSide() {
   h += user ? `<div class="ub">${avatar(48)}<div><b>${esc(nombre())}${owner ? ' ' + vf() : ''}</b><small>${esc(user.email)}</small></div></div>` : `<div class="ub">${loginBtn()}</div>`;
   let g = '';
   NAV.forEach(n => { if (n[3] !== g) { g = n[3]; h += `<div class="gl">${g}</div>`; } h += `<a class="nv${n[0] === cur ? ' on' : ''}" href="#${n[0]}"${n[0] === cur ? ' aria-current="page"' : ''}><span class="nvi">${ic(n[1], 20)}</span>${n[2]}</a>`; });
-  h += `<div class="fl"><button class="nv" data-a="theme"><span class="nvi">${ic('theme', 20)}</span>Cambiar tema</button>${user ? `<button class="nv" data-a="logout"><span class="nvi">${ic('logout', 20)}</span>Cerrar sesión</button>` : ''}</div>`;
+  h += `<div class="fl"><button class="nv" data-a="theme"><span class="nvi">${ic('theme', 20)}</span>Cambiar tema</button><button class="nv" data-a="estilo-next"><span class="nvi">${ic('gift', 20)}</span>Cambiar estilo</button>${user ? `<button class="nv" data-a="logout"><span class="nvi">${ic('logout', 20)}</span>Cerrar sesión</button>` : ''}</div>`;
   const sd = $('#side'); if (sd._h !== h) { sd._h = h; sd.innerHTML = h; }
+}
+function renderBar() {
+  const b = $('#bar'); if (!b) return;
+  const cur = page() === 'chat' ? 'chats' : page(), it = [['inicio', 'home', 'Inicio'], ['juegos', 'game', 'Juegos'], ['misiones', 'target', 'Misiones'], ['chats', 'chat', 'Chats']];
+  const h = it.map(n => `<a href="#${n[0]}" class="${n[0] === cur ? 'on' : ''}"${n[0] === cur ? ' aria-current="page"' : ''}>${ic(n[1], 22)}<span>${n[2]}</span></a>`).join('') + `<button data-a="open" class="${it.some(n => n[0] === cur) ? '' : 'on'}" aria-label="Más opciones">${ic('menu', 22)}<span>Más</span></button>`;
+  if (b._h !== h) { b._h = h; b.innerHTML = h; }
 }
 function renderTop() {
   const tp = $('#top'), th = `<button class="ib" id="burger" data-a="open" aria-label="Abrir menú">${ic('menu', 26)}</button>${logo()}<b>${brand()}</b><span class="sp"></span>` +
@@ -89,7 +104,7 @@ const PAGES = {
   noticia: () => noticiaView(),
   u: () => publicoView(),
   bot: () => botView(),
-  perfil: () => perfilView() + (typeof waCard === 'function' ? waCard() : '') + (typeof avisosCard === 'function' ? avisosCard() : '') + `<section class="card"><div class="ti">${ic('lock', 22)}<span>Cuenta privada</span></div><p class="mu">Tu correo solo lo ves tú.</p><p>${esc(user.email || '')}</p></section><section class="card pf"><div class="ti">${ic('gear', 22)}<span>Ajustes</span></div><label for="nom">Nombre de usuario</label><input id="nom" maxlength="20" value="${esc(nombre())}"><button class="btn" data-a="save">Guardar cambios</button>${owner ? `<label for="oid">Agregar owner por ID</label><input id="oid" inputmode="numeric" placeholder="ID del usuario"><button class="btn sec" data-a="addowner">Agregar owner</button>` : ''}</section>`
+  perfil: () => perfilView() + (typeof waCard === 'function' ? waCard() : '') + (typeof avisosCard === 'function' ? avisosCard() : '') + estiloCard() + `<section class="card"><div class="ti">${ic('lock', 22)}<span>Cuenta privada</span></div><p class="mu">Tu correo solo lo ves tú.</p><p>${esc(user.email || '')}</p></section><section class="card pf"><div class="ti">${ic('gear', 22)}<span>Ajustes</span></div><label for="nom">Nombre de usuario</label><input id="nom" maxlength="20" value="${esc(nombre())}"><button class="btn" data-a="save">Guardar cambios</button>${owner ? `<label for="oid">Agregar owner por ID</label><input id="oid" inputmode="numeric" placeholder="ID del usuario"><button class="btn sec" data-a="addowner">Agregar owner</button>` : ''}</section>`
 };
 function renderFoot() {
   const f = $('#foot'); if (!f) return;
@@ -102,7 +117,7 @@ function render() {
   if (page() === 'juego' && window.JUEGO_ACTIVO === location.hash && $('#jg')) return;
   const v = $('#view');
   if (fb && !user) { v._h = null; v.innerHTML = ready ? authView() : ''; return; }
-  renderSide(); renderTop();
+  renderSide(); renderTop(); renderBar();
   const h = PAGES[page()]();
   if (v._h === h) return;           // nada cambió: no se vuelve a dibujar (evita tirones)
   v._h = h; v.innerHTML = h;
@@ -142,6 +157,8 @@ document.addEventListener('click', async e => {
   if (a === 'open') setMenu(true);
   else if (a === 'close') setMenu(false);
   else if (a === 'soon') toast('Las publicaciones llegarán pronto.');
+  else if (a === 'estilo') setEstilo(t.dataset.e);
+  else if (a === 'estilo-next') { const i = ESTILOS.findIndex(x => x[0] === estiloAct()); setEstilo(ESTILOS[(i + 1) % ESTILOS.length][0]); }
   else if (a === 'theme') {
     const d = document.documentElement, v = d.dataset.theme === 'light' ? 'dark' : 'light';
     d.dataset.theme = v; try { localStorage.setItem('tema', v); } catch (_) {}
@@ -169,6 +186,10 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
+const esCampo = n => { n = n && n.nodeType === 1 ? n : n && n.parentElement; return !!(n && n.closest && n.closest('input,textarea,[contenteditable="true"]')); };
+document.addEventListener('selectstart', e => { if (!esCampo(e.target)) e.preventDefault(); });
+document.addEventListener('contextmenu', e => { if (!esCampo(e.target)) e.preventDefault(); });
+document.addEventListener('dragstart', e => { if (!esCampo(e.target)) e.preventDefault(); });
 window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }, { passive: true });
 
 try { const s = localStorage.getItem('tema'); if (s) document.documentElement.dataset.theme = s; } catch (_) {}
