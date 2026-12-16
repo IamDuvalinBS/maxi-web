@@ -23,7 +23,7 @@ const COLS = [
 const BUB = [
   ['acento', 'Color del chat', 'var(--g)', '#fff'],
   ['estilo', 'Del estilo', 'var(--s2)', 'var(--tx)', 'border-color:var(--bd)'],
-  ['cristal', 'Cristal', '#ffffff24', '#fff'],
+  ['cristal', 'Cristal', '#3b4263', '#fff'],
   ['blanco', 'Blanco', '#ffffff', '#1b1233'],
   ['noche', 'Noche', '#0d0a1f', '#fff'],
   ['chicle', 'Chicle', 'linear-gradient(135deg,#ff2e9a,#ff7ac6)', '#fff'],
@@ -561,7 +561,16 @@ document.addEventListener('change', async e => {
 });
 MODS.push(async (a, t) => {
   if (a === 'tema') { oc.open = !oc.open; if (oc.open) { $('#pan').hidden = true; const ap = $('#atp'); if (ap) ap.hidden = true; if (!oc.tab) oc.tab = 'col'; } pintaOpts(); return true; }
-  if (a === 'otab') { oc.tab = oc.tab === t.dataset.k ? null : t.dataset.k; pintaOpts(); return true; }
+  if (a === 'otab') {
+    const p = $('#tm'), idx = k => OPS.findIndex(x => x[0] === k), antes = oc.tab, h0 = p.offsetHeight;
+    oc.tab = antes === t.dataset.k ? null : t.dataset.k; pintaOpts();
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {       // cambio suave entre pestañas
+      const o = { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' }, q = p.querySelector('.opp');
+      p.animate([{ height: h0 + 'px' }, { height: p.offsetHeight + 'px' }], o);
+      if (q) q.animate([{ opacity: 0, transform: `translateX(${idx(oc.tab) > idx(antes) ? 36 : -36}px)` }, { opacity: 1, transform: 'none' }], o);
+    }
+    return true;
+  }
   if (a === 'who') { oc.who = t.dataset.k; pintaOpts(); return true; }
   if (a === 'setcol') { await setCC({ col: t.dataset.k }); return true; }
   if (a === 'setbub') { await setCC(oc.who === 'me' ? { bm: t.dataset.k } : { bt: t.dataset.k }); return true; }

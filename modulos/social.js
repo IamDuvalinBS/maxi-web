@@ -14,7 +14,8 @@ try { chTab = sessionStorage.getItem('chTab') || 'chats'; } catch (_) {}
 function chatsView() {
   const nN = chats.filter(c => c.otro !== 'bot' && chatNuevo(c)).length;
   const T = [['chats', 'Chats'], ['estados', 'Estados'], ['canales', 'Canales']];
-  const tabs = `<nav class="wtabs" role="tablist" aria-label="Secciones">${T.map(([k, n]) => `<button role="tab" aria-selected="${chTab === k}" class="${chTab === k ? 'on' : ''}" data-a="ctab" data-k="${k}">${n}${k === 'chats' && nN ? `<i>${nN}</i>` : ''}</button>`).join('')}</nav>`;
+  const I = { chats: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.5 7.2L4 21l1.8-5.5A8 8 0 1 1 21 12z"/></svg>', estados: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke-dasharray="11 3"/><circle cx="12" cy="12" r="4"/></svg>', canales: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10v4h4l9 5V5l-9 5zM19 9a4 4 0 0 1 0 6"/></svg>' };
+  const tabs = `<nav class="wtabs" role="tablist" aria-label="Secciones">${T.map(([k, n]) => `<button role="tab" aria-selected="${chTab === k}" class="${chTab === k ? 'on' : ''}" data-a="ctab" data-k="${k}" aria-label="${n}" title="${n}">${I[k]}${k === 'chats' && nN ? `<i>${nN}</i>` : ''}</button>`).join('')}</nav>`;
   let body, fabs = '';
   if (chTab === 'estados') {
     body = estBody();
@@ -24,7 +25,7 @@ function chatsView() {
     body = (typeof avisosBanner === 'function' ? avisosBanner() : '') + `<label class="csb">${ic('search', 18)}<input id="csb" placeholder="Buscar un chat" aria-label="Buscar un chat" autocomplete="off"></label>` + chatsLista();
     fabs = `<button class="fabs2 ia" data-a="goia" aria-label="Mambo IA">${ic('sparkle', 24)}</button><button class="fabm" data-a="afopen" aria-label="Agregar amigo">${ic('userplus', 26)}</button>`;
   }
-  return `<div class="ti">${ic('chat', 24)}<span>Chats</span></div>${tabs}${body}<div class="fabpad"></div>${fabs ? `<div class="fabs">${fabs}</div>` : ''}`;
+  return `<div class="chtop"><div class="ti">${ic('chat', 24)}<span>Chats</span></div>${tabs}</div>${body}<div class="fabpad"></div>${fabs ? `<div class="fabs">${fabs}</div>` : ''}`;
 }
 document.addEventListener('input', e => {                   // búsqueda de chats sin redibujar
   if (!e.target || e.target.id !== 'csb') return;
@@ -38,7 +39,9 @@ function afAbre() {
   afCierra();
   const o = document.createElement('div'); o.id = 'afo'; o.className = 'mxo'; o.dataset.a = 'afx';
   o.innerHTML = `<div class="mxs" data-a="mxkeep"><div class="ti sm">${ic('userplus', 22)}<span>Agregar amigo</span></div><p class="mu" style="margin:4px 0 12px">Escribe el ID de su perfil.</p><div class="cmp"><input id="fid" inputmode="numeric" maxlength="12" placeholder="ID de tu amigo" aria-label="ID de tu amigo" autocomplete="off"><button class="snd" data-a="addfriend" aria-label="Agregar amigo">${ic('userplus', 20)}</button></div></div>`;
-  document.body.appendChild(o); setTimeout(() => { const f = $('#fid'); if (f) f.focus(); }, 60);
+  document.body.appendChild(o);
+  const f0 = $('#fid'); f0.type = 'search'; f0.name = 'buscar-id';   // evita la barra de llave / tarjeta / ubicación
+  setTimeout(() => { const f = $('#fid'); if (f) f.focus(); }, 60);
 }
 
 // ───────── mensajes temporales ─────────
