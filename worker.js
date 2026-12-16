@@ -645,38 +645,61 @@ function demasiado(request, ruta) {
   return ++v[0] > max;
 }
 
-// API pública de assets:  /api/assets/<id> (un archivo al azar)  y  /api/assets/<id>/<item> (el archivo)
-const FS = `https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/assets/`;
-const FS_KEY = "AIzaSyAcS58AJUF-S3R2duqd8PycGFHWwjZYLng"; // la misma clave web de config.js
-export async function apiAssets(url) {
-  const [id, item, mas] = url.pathname.slice("/api/assets/".length).split("/");
-  const cors = { "access-control-allow-origin": "*" };
-  const falla = (error, status) => new Response(JSON.stringify({ ok: false, error }), { status, headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
-  if (mas !== undefined || !/^[a-z0-9_-]{2,24}$/.test(id) || (item && !/^\w{1,40}$/.test(item))) return falla("ruta no válida", 400);
-  const cache = globalThis.caches?.default;
-  const lee = async (ruta, extra, segundos) => {
-    const u = `${FS}${ruta}?key=${FS_KEY}${extra}`;
-    const r = await fetch(u, { cf: { cacheTtl: segundos, cacheEverything: true } });
-    if (!r.ok) throw new Error("firestore " + r.status);
-    return r.json();
-  };
+// API de assets con key:  /api/assets  (secciones) · /api/assets/<ID> (al azar) · /api/assets/<ID>/<item> (archivo)
+// Secreto FIREBASE_SA = JSON completo de la cuenta de servicio
+const FS = `https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/`;
+let saToken = null;
+const b64sa = d => btoa(typeof d === "string" ? d : String.fromCharCode(...new Uint8Array(d))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function tokenSA(env) {
+  if (saToken && saToken.exp > Date.now()) return saToken.t;
+  const sa = JSON.parse(env.FIREBASE_SA), ahora = Math.floor(Date.now() / 1000);
+  const base = b64sa(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." + b64sa(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: "https://oauth2.googleapis.com/token", iat: ahora, exp: ahora + 3600 }));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----|\s/g, "")), c => c.charCodeAt(0));
+  const llave = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const firma = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", llave, new TextEncoder().encode(base));
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: base + "." + b64sa(firma) }) });
+  if (!r.ok) throw new Error("token " + r.status);
+  saToken = { t: (await r.json()).access_token, exp: Date.now() + 3300000 };
+  return saToken.t;
+}
+const keysOk = new Map();
+export async function apiAssets(url, env) {
+  const [id = "", item, mas] = url.pathname.slice("/api/assets".length).split("/").filter(Boolean);
+  const key = url.searchParams.get("key") || "";
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "access-control-allow-origin": "*", "content-type": "application/json", "cache-control": "no-store" } });
+  const falla = (error, status) => json({ ok: false, error }, status);
+  if (!env.FIREBASE_SA) return falla("falta el secreto FIREBASE_SA", 500);
+  if (!/^mb_[a-z0-9]{24}$/.test(key)) return falla("falta tu API key", 401);
+  if (mas !== undefined || !/^[\w-]{0,40}$/.test(id) || (item && !/^\w{1,40}$/.test(item))) return falla("ruta no válida", 400);
   try {
-    if (!item) {
-      const docs = (await lee(`${id}/items`, "&pageSize=300&mask.fieldPaths=tipo", 60)).documents || [];
-      if (!docs.length) return falla("carpeta vacía o no existe", 404);
-      const d = docs[Math.floor(Math.random() * docs.length)];
-      return new Response(JSON.stringify({ ok: true, id, tipo: d.fields.tipo.stringValue, url: `${url.origin}/api/assets/${id}/${d.name.split("/").pop()}` }),
-        { headers: { ...cors, "content-type": "application/json", "cache-control": "no-store" } });
+    const auth = { authorization: "Bearer " + await tokenSA(env) };
+    const lee = async ruta => {
+      const r = await fetch(FS + ruta, { headers: auth });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("firestore " + r.status);
+      return r.json();
+    };
+    if (!(keysOk.get(key) > Date.now())) {
+      if (!await lee("apikeys/" + key)) return falla("API key no válida", 401);
+      keysOk.set(key, Date.now() + 60000);
     }
-    const clave = new Request(url.origin + url.pathname), guardado = await cache?.match(clave);
+    if (!id) {
+      const l = (await lee("assets?pageSize=300")) || {};
+      return json({ ok: true, secciones: (l.documents || []).map(d => { const sid = d.name.split("/").pop(); return { id: sid, nombre: d.fields.nombre?.stringValue || sid, archivos: Number(d.fields.n?.integerValue || 0) }; }) });
+    }
+    if (!item) {
+      const docs = (await lee(`assets/${id}/items?pageSize=300&mask.fieldPaths=tipo`))?.documents || [];
+      if (!docs.length) return falla("sección vacía o no existe", 404);
+      const d = docs[Math.floor(Math.random() * docs.length)];
+      return json({ ok: true, id, tipo: d.fields.tipo.stringValue, url: `${url.origin}/api/assets/${id}/${d.name.split("/").pop()}?key=${key}` });
+    }
+    const cache = globalThis.caches?.default, clave = new Request(url.origin + url.pathname);
+    const guardado = await cache?.match(clave);
     if (guardado) return guardado;
-    const [meta, partes] = await Promise.all([lee(`${id}/items/${item}`, "", 60), lee(`${id}/items/${item}/partes`, "", 60)]);
-    const trozos = partes.documents.sort((a, b) => a.name.split("/").pop() - b.name.split("/").pop()).map(p => {
-      const t = atob(p.fields.d.bytesValue), u8 = new Uint8Array(t.length);
-      for (let i = 0; i < t.length; i++) u8[i] = t.charCodeAt(i);
-      return u8;
-    });
-    const r = new Response(await new Blob(trozos).arrayBuffer(), { headers: { ...cors, "content-type": meta.fields.tipo.stringValue, "cache-control": "public, max-age=3600" } });
+    const [meta, partes] = await Promise.all([lee(`assets/${id}/items/${item}`), lee(`assets/${id}/items/${item}/partes`)]);
+    if (!meta) return falla("no existe", 404);
+    const trozos = partes.documents.sort((a, b) => a.name.split("/").pop() - b.name.split("/").pop()).map(p => Uint8Array.from(atob(p.fields.d.bytesValue), c => c.charCodeAt(0)));
+    const r = new Response(await new Blob(trozos).arrayBuffer(), { headers: { "access-control-allow-origin": "*", "content-type": meta.fields.tipo.stringValue, "cache-control": "public, max-age=3600" } });
     await cache?.put(clave, r.clone());
     return r;
   } catch (_) { return falla("no se pudo leer", 502); }
@@ -689,7 +712,7 @@ export default {
       const destino = new URL(url.pathname + url.search, FIREBASE);
       return fetch(new Request(destino, request), { redirect: "manual" });
     }
-    if (url.pathname.startsWith("/api/assets/") && request.method === "GET") return apiAssets(url);
+    if (/^\/api\/assets(\/|$)/.test(url.pathname) && request.method === "GET") return apiAssets(url, env);
     const api = url.pathname === "/api/previa" && request.method === "GET" ? "/api/previa" : url.pathname === "/api/ia" && request.method === "POST" ? "/api/ia" : null;
     if (api) {
       if (demasiado(request, api)) return new Response(JSON.stringify({ error: "Demasiadas peticiones. Espera un momento." }), { status: 429, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "30", "cache-control": "no-store" } });

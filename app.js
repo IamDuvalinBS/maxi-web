@@ -2,6 +2,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const NAV = [['inicio','home','Inicio','Menú'],['juegos','game','Juegos','Menú'],['misiones','target','Misiones','Menú'],['chats','chat','Chats','Social'],['noticias','news','Noticias','Social'],['bot','bot','Comandos','Social'],['api','bot','API de GIFs','Social'],['assets','crown','Assets','Owners'],['perfil','user','Mi perfil','Social']];
 const ESTILOS = [['sticker', 'Sticker', '#6c47ff', '#ffc933'], ['neon', 'Neón', '#ff2e9a', '#17e4ff'], ['ocean', 'Océano', '#0284c7', '#5eead4'], ['sakura', 'Sakura', '#db2777', '#ffb3d1'], ['bosque', 'Bosque', '#15803d', '#bef264'], ['grafito', 'Grafito', '#4f46e5', '#f4f4f5']];
+const VER = 'v5';
 const estiloAct = () => document.documentElement.dataset.estilo || 'sticker';
 function setEstilo(e) {
   const x = ESTILOS.find(s => s[0] === e); if (!x) return;
@@ -9,7 +10,7 @@ function setEstilo(e) {
   const m = document.querySelector('meta[name=theme-color]'), bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim(); if (m && bg) m.content = bg;
   render(); toast('Estilo: ' + x[1]);
 }
-const estiloCard = () => `<section class="card"><div class="ti">${ic('gift', 22)}<span>Estilo de la página</span></div><p class="mu">Elige cómo se ve todo. Se guarda en este dispositivo.</p><div class="esg">${ESTILOS.map(s => `<button class="es${s[0] === estiloAct() ? ' on' : ''}" data-a="estilo" data-e="${s[0]}"><i style="background:linear-gradient(135deg,${s[2]} 50%,${s[3]} 50%)"></i>${s[1]}</button>`).join('')}</div></section>`;
+const estiloCard = () => `<section class="card"><div class="ti">${ic('gift', 22)}<span>Estilo de la página</span></div><p class="mu">Elige cómo se ve todo. Se guarda en este dispositivo.</p><p class="mu" style="font-size:.74rem;margin-top:8px">Versión ${VER}</p><div class="esg">${ESTILOS.map(s => `<button class="es${s[0] === estiloAct() ? ' on' : ''}" data-a="estilo" data-e="${s[0]}"><i style="background:linear-gradient(135deg,${s[2]} 50%,${s[3]} 50%)"></i>${s[1]}</button>`).join('')}</div></section>`;
 let fb = null, db = null, user = null, perfil = null, ready = false, pendingName = '', authMode = 'in';
 try { if (window.firebase && C.firebase && C.firebase.apiKey) { firebase.initializeApp(C.firebase); fb = firebase.auth(); db = firebase.firestore(); try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (_) {} } } catch (e) { fb = null; db = null; }
 
@@ -235,3 +236,5 @@ document.addEventListener('focusin', e => {
     const cf = e.target.closest('.chatfull'), m = cf && cf.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight;
   }, ms));
 });
+
+if ('serviceWorker' in navigator && navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (window._rl) return; window._rl = 1; location.reload(); });
