@@ -13,7 +13,7 @@ const efiVivo = m => !m.exp || m.exp > Date.now();                  // responder
 
 // [clave, nombre, color 1, color 2]  -> "Colores" del chat
 const COLS = [
-  ['rosa', 'Rosa neón', '#ff2e9a', '#ff7ac6'], ['fuego', 'Fuego', '#ff4d00', '#ffb400'], ['sol', 'Sol', '#ffd21f', '#ff9d00'],
+  ['auto', 'Del estilo', '#6c47ff', '#ffc933'], ['rosa', 'Rosa neón', '#ff2e9a', '#ff7ac6'], ['fuego', 'Fuego', '#ff4d00', '#ffb400'], ['sol', 'Sol', '#ffd21f', '#ff9d00'],
   ['lima', 'Lima', '#b5ff2e', '#2eff9a'], ['menta', 'Menta', '#00f5a0', '#00d9f5'], ['cian', 'Cian', '#17e4ff', '#2a7bff'],
   ['azul', 'Azul eléctrico', '#2f6bff', '#8c5bff'], ['violeta', 'Violeta', '#8c5bff', '#e040fb'], ['magenta', 'Magenta', '#e91e8c', '#ff5252'],
   ['coral', 'Coral', '#ff6b6b', '#ffa36b'], ['hielo', 'Hielo', '#7df9ff', '#c8b6ff'], ['rubi', 'Rubí', '#ff1744', '#ff2e9a'],
@@ -22,6 +22,7 @@ const COLS = [
 // [clave, nombre, fondo, color de texto, css extra]  -> "Mensajes"
 const BUB = [
   ['acento', 'Color del chat', 'var(--g)', '#fff'],
+  ['estilo', 'Del estilo', 'var(--s2)', 'var(--tx)', 'border-color:var(--bd)'],
   ['cristal', 'Cristal', '#ffffff24', '#fff'],
   ['blanco', 'Blanco', '#ffffff', '#1b1233'],
   ['noche', 'Noche', '#0d0a1f', '#fff'],
@@ -41,7 +42,8 @@ const BUB = [
 ];
 // [clave, nombre, css]  -> "Fondo"
 const FOND = [
-  ['defecto', 'Original', 'linear-gradient(170deg,#0f766e,#1e2a5a 50%,#3b0a6b)'],
+  ['defecto', 'Del estilo', 'radial-gradient(color-mix(in srgb,var(--tx) 9%,transparent) 1.3px,transparent 1.6px) 0 0/22px 22px,var(--bg)'],
+  ['original', 'Anterior', 'linear-gradient(170deg,#0f766e,#1e2a5a 50%,#3b0a6b)'],
   ['noche', 'Noche', '#0b0618'], ['ocean', 'Océano', 'linear-gradient(160deg,#0a3d91,#0bd1ff)'],
   ['aurora', 'Aurora', 'linear-gradient(160deg,#00bf8f,#5b2bff)'], ['atardecer', 'Atardecer', 'linear-gradient(160deg,#ff512f,#dd2476)'],
   ['fuego', 'Fuego', 'linear-gradient(160deg,#f12711,#f5af19)'], ['bosque', 'Bosque', 'linear-gradient(160deg,#0f9b0f,#003300)'],
@@ -57,7 +59,7 @@ const OPS = [
   ['bg', 'image', 'Fondo', 'Pon un fondo desde tu galería o elige colores predeterminados']
 ];
 const otro = () => location.hash.slice(6);
-const getCC = o => ({ col: 'rosa', bm: 'acento', bt: 'cristal', fp: 'defecto', fi: false, ...(((perfil && perfil.cc) || {})[o] || {}) });
+const getCC = o => ({ col: 'auto', bm: 'acento', bt: 'estilo', fp: 'defecto', fi: false, ...(((perfil && perfil.cc) || {})[o] || {}) });
 const bubOf = k => BUB.find(b => b[0] === k) || BUB[0];
 // Id del chat: se usa el que de verdad existe en Firestore (hay chats creados con el orden de los ids al revés); si no existe aún, el ordenado
 let chatsListo = false, curCid = null;
@@ -196,7 +198,8 @@ function waHtmlMsg(m) {
   let cuerpo = waCache.get(m);
   if (cuerpo === undefined) { cuerpo = m.de === 'bot' ? waCuerpo(m) : waCuerpoU(m); waCache.set(m, cuerpo); }
   const c = getCC(otro()), est = waSty(bubOf(me ? c.bm : c.bt)), pv = m.de === 'bot' ? '' : previaHtml(m);
-  return `<div class="bub${me}${waCont(m) ? ' cont' : ''}${rx ? ' hasrx' : ''}" id="mb${m._id}" data-i="${esc(key)}" style="${est}">${cuerpo}${pv}<small>${h}</small><button type="button" class="mxb" data-a="mxopen" aria-label="Opciones del mensaje">${ic('chevd', 16)}</button>${rx}</div>`;
+  const foto = m.tp === 'i' && !m.tx && !m.qr, fcap = m.tp === 'i' && !foto;
+  return `<div class="bub${me}${waCont(m) ? ' cont' : ''}${rx ? ' hasrx' : ''}${foto ? ' foto' : fcap ? ' fcap' : ''}" id="mb${m._id}" data-i="${esc(key)}"${foto ? '' : ` style="${est}"`}>${cuerpo}${pv}<small>${h}</small><button type="button" class="mxb" data-a="mxopen" aria-label="Opciones del mensaje">${ic('chevd', 16)}</button>${rx}</div>`;
 }
 // etiquetar con @ (solo en el chat del bot)
 let waDirU = null, waDirCarga = false, waMenc = [];
@@ -301,7 +304,7 @@ function pintaOpts() { const t = $('#tm'); if (t) { t.hidden = !oc.open; if (oc.
 function aplicarChat() {
   const cf = $('#cf'), el = $('#msgs'); if (!cf || !el) return;
   const o = otro(), c = getCC(o), col = COLS.find(x => x[0] === c.col) || COLS[0], f = FOND.find(x => x[0] === c.fp) || FOND[0];
-  cf.style.setProperty('--c1', col[2]); cf.style.setProperty('--c2', col[3]);
+  if (col[0] === 'auto') { cf.style.removeProperty('--c1'); cf.style.removeProperty('--c2'); } else { cf.style.setProperty('--c1', col[2]); cf.style.setProperty('--c2', col[3]); }
   el.style.background = (c.fi && bgImgs[o]) ? `linear-gradient(#0000004d,#0000004d),url("${bgImgs[o]}") center/cover` : f[2];
 }
 async function loadBg(o) {
@@ -601,3 +604,13 @@ document.addEventListener('keydown', e => {
   e.preventDefault(); document.querySelector('[data-a=send]').click();
 });
 window.addEventListener('hashchange', () => { if (!location.hash.startsWith('#chat/') && (unsub || curChat)) { if (unsub) unsub(); unsub = null; curChat = null; msgs = []; waMenc = []; waResp = null; waEdit = null; if (typeof mxCierra === 'function') mxCierra(); if (chatUn) { chatUn(); chatUn = null; } } });
+
+// Tocar fuera de Colores / Stickers / Adjuntar los cierra (sin tener que volver a tocar el icono)
+document.addEventListener('click', e => {
+  const t = e.target; if (!t || !t.closest) return;
+  if (t.closest('#tm,#pan,#atp,[data-a="tema"],[data-a="pan"],[data-a="atach"],[data-a="stkdel"]')) return;
+  const tm = document.getElementById('tm'), pn = document.getElementById('pan'), at = document.getElementById('atp');
+  if (tm && !tm.hidden) { oc.open = false; pintaOpts(); }
+  if (pn && !pn.hidden) pn.hidden = true;
+  if (at && !at.hidden) at.hidden = true;
+});
