@@ -1,6 +1,6 @@
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const NAV = [['inicio','home','Inicio','Menú'],['juegos','game','Juegos','Menú'],['misiones','target','Misiones','Menú'],['chats','chat','Chats','Social'],['noticias','news','Noticias','Social'],['bot','bot','Comandos','Social'],['perfil','user','Mi perfil','Social']];
+const NAV = [['inicio','home','Inicio','Menú'],['juegos','game','Juegos','Menú'],['misiones','target','Misiones','Menú'],['chats','chat','Chats','Social'],['noticias','news','Noticias','Social'],['bot','bot','Comandos','Social'],['assets','crown','Assets','Owners'],['perfil','user','Mi perfil','Social']];
 const ESTILOS = [['sticker', 'Sticker', '#6c47ff', '#ffc933'], ['neon', 'Neón', '#ff2e9a', '#17e4ff'], ['ocean', 'Océano', '#0284c7', '#5eead4'], ['sakura', 'Sakura', '#db2777', '#ffb3d1'], ['bosque', 'Bosque', '#15803d', '#bef264'], ['grafito', 'Grafito', '#4f46e5', '#f4f4f5']];
 const estiloAct = () => document.documentElement.dataset.estilo || 'sticker';
 function setEstilo(e) {
@@ -65,7 +65,7 @@ function renderSide() {
   let h = `<div class="sh">${logo()}<b>${brand()}</b><button class="ib x" data-a="close" aria-label="Cerrar menú">${ic('close', 22)}</button></div>`;
   h += user ? `<div class="ub">${avatar(48)}<div><b>${esc(nombre())}${owner ? ' ' + vf() : ''}</b><small>${esc(user.email)}</small></div></div>` : `<div class="ub">${loginBtn()}</div>`;
   let g = '';
-  NAV.forEach(n => { if (n[3] !== g) { g = n[3]; h += `<div class="gl">${g}</div>`; } h += `<a class="nv${n[0] === cur ? ' on' : ''}" href="#${n[0]}"${n[0] === cur ? ' aria-current="page"' : ''}><span class="nvi">${ic(n[1], 20)}</span>${n[2]}</a>`; });
+  NAV.forEach(n => { if (n[0] === 'assets' && !owner) return; if (n[3] !== g) { g = n[3]; h += `<div class="gl">${g}</div>`; } h += `<a class="nv${n[0] === cur ? ' on' : ''}" href="#${n[0]}"${n[0] === cur ? ' aria-current="page"' : ''}><span class="nvi">${ic(n[1], 20)}</span>${n[2]}</a>`; });
   h += `<div class="fl"><button class="nv" data-a="theme"><span class="nvi">${ic('theme', 20)}</span>Cambiar tema</button><button class="nv" data-a="estilo-next"><span class="nvi">${ic('gift', 20)}</span>Cambiar estilo</button>${user ? `<button class="nv" data-a="logout"><span class="nvi">${ic('logout', 20)}</span>Cerrar sesión</button>` : ''}</div>`;
   const sd = $('#side'); if (sd._h !== h) { sd._h = h; sd.innerHTML = h; }
 }
@@ -94,6 +94,7 @@ const PAGES = {
     return h;
   },
   misiones: () => misionesView(),
+  assets: () => assetsView(),
   chats: () => chatsView(),
   ia: () => iaView(),
   canal: () => canalView(),
