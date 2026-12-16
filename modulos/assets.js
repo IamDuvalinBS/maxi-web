@@ -1,59 +1,67 @@
-// Assets (solo owners): GIFs, videos e imágenes que el bot lee por ID.
-// Firestore: assets/{id} -> items/{item} -> partes/{n}  (en trozos, sin Storage de pago)
-const AS = { lista: null, id: null, items: null, url: {}, max: 12, ocupado: '' };
+// Assets (solo owners): pantalla propia. Firestore: assets/{id}/items/{item}/partes/{n}
+const AS = { lista: null, id: null, items: null, url: {}, max: 12, hoja: null, sube: null, ts: false };
 const AS_MAX = 4 * 1024 * 1024, AS_TROZO = 900000, AS_OK = /^(image\/(gif|jpeg|png|webp)|video\/mp4)$/;
+const AS_COL = ['#ffd23f', '#3ee6c1', '#ff6fae', '#7aa8ff', '#b9f54a', '#c58bff'];
 const asRef = id => db.collection('assets').doc(id);
-const asPinta = () => { if (page() === 'assets') render(); };
+const asCol = id => AS_COL[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % AS_COL.length];
+const asPeso = b => b < 1048576 ? Math.ceil(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
+const asMedia = it => !AS.url[it.id] ? '<i class="asw"></i>' : it.tipo === 'video/mp4' ? `<video src="${AS.url[it.id]}" autoplay loop muted playsinline></video>` : `<img src="${AS.url[it.id]}" alt="">`;
 
+async function asArchivo(id, it) {
+  if (AS.url[it.id]) return;
+  const s = await asRef(id).collection('items').doc(it.id).collection('partes').get();
+  AS.url[it.id] = URL.createObjectURL(new Blob(s.docs.sort((a, b) => a.id - b.id).map(d => d.data().d.toUint8Array()), { type: it.tipo }));
+}
 async function asCarga() {
   try {
     const s = await db.collection('assets').get();
     AS.lista = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id));
-  } catch (e) { AS.lista = []; toast(errMsg(e)); }
-  asPinta();
+    asPinta();
+    for (const c of AS.lista) { // portada de cada carpeta
+      const p = await asRef(c.id).collection('items').limit(1).get();
+      if (p.empty) { c.portada = null; continue; }
+      c.portada = { id: p.docs[0].id, ...p.docs[0].data() };
+      await asArchivo(c.id, c.portada); asPinta();
+    }
+  } catch (e) { AS.lista = AS.lista || []; toast(errMsg(e)); asPinta(); }
 }
 async function asAbre(id) {
-  AS.id = id; AS.items = null; AS.max = 12; asPinta();
+  if (AS.id !== id) { AS.id = id; AS.items = null; AS.max = 12; }
+  asPinta();
   try {
     const s = await asRef(id).collection('items').get();
+    if (AS.id !== id) return;
     AS.items = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.creado - a.creado);
-  } catch (e) { AS.items = []; toast(errMsg(e)); }
-  asPinta(); asMiniaturas();
+    asPinta(); asMiniaturas();
+  } catch (e) { AS.items = []; toast(errMsg(e)); asPinta(); }
 }
 async function asMiniaturas() {
   const id = AS.id;
   for (const it of (AS.items || []).slice(0, AS.max)) {
-    if (AS.url[it.id]) continue;
-    try {
-      const s = await asRef(id).collection('items').doc(it.id).collection('partes').get();
-      const trozos = s.docs.sort((a, b) => a.id - b.id).map(d => d.data().d.toUint8Array());
-      AS.url[it.id] = URL.createObjectURL(new Blob(trozos, { type: it.tipo }));
-    } catch (_) { continue; }
+    try { await asArchivo(id, it); } catch (_) { continue; }
     if (AS.id !== id) return;
     asPinta();
   }
 }
-const asPeso = b => b < 1048576 ? Math.ceil(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 async function asSube(files) {
   const id = AS.id, buenos = [...files].filter(f => AS_OK.test(f.type) && f.size <= (f.type === 'image/gif' ? 5 * AS_MAX : AS_MAX));
-  if (buenos.length < files.length) toast('Algunos no entran: GIF hasta 20 MB; MP4 o imagen hasta 4 MB.');
-  let n = 0;
+  if (buenos.length < files.length) toast('GIF hasta 20 MB; MP4 o imagen hasta 4 MB.');
+  let n = 0, antes = 0, despues = 0;
   try {
     for (const original of buenos) {
-      AS.ocupado = `Comprimiendo y subiendo ${n + 1} de ${buenos.length}`; asPinta();
+      AS.sube = { n: n + 1, de: buenos.length }; asPinta();
       const f = await asComprime(original);
-      if (f.size > AS_MAX) { toast(original.name + ' sigue pesando más de 4 MB, no se subió.'); continue; }
+      if (f.size > AS_MAX) { toast(original.name + ' pesa más de 4 MB, no se subió.'); continue; }
       const b = new Uint8Array(await f.arrayBuffer()), ref = asRef(id).collection('items').doc(), lote = db.batch();
       const partes = Math.ceil(b.length / AS_TROZO);
       for (let i = 0; i < partes; i++) lote.set(ref.collection('partes').doc(String(i)), { d: firebase.firestore.Blob.fromUint8Array(b.slice(i * AS_TROZO, (i + 1) * AS_TROZO)) });
       lote.set(ref, { tipo: f.type, peso: f.size, partes, por: user.uid, creado: Date.now() });
       lote.update(asRef(id), { n: firebase.firestore.FieldValue.increment(1) });
-      await lote.commit(); n++;
-      if (f !== original) toast(`Comprimido: ${asPeso(original.size)} → ${asPeso(f.size)}`);
+      await lote.commit(); n++; antes += original.size; despues += f.size;
     }
-    if (n > 1) toast(n === 1 ? 'Archivo subido' : n + ' archivos subidos');
+    if (n) toast(`Listo: ${asPeso(antes)} → ${asPeso(despues)}`);
   } catch (e) { toast(errMsg(e)); }
-  AS.ocupado = ''; await asCarga(); if (AS.id === id) asAbre(id);
+  AS.sube = null; asCarga(); if (AS.id === id) asAbre(id);
 }
 
 // GIF -> MP4 en el teléfono: misma resolución y tiempos, muchísimo menos peso
@@ -102,106 +110,106 @@ async function asComprime(f) {
   finally { if (enc && enc.state !== 'closed') enc.close(); if (dec) dec.close(); }
 }
 
-// Ayuda con ejemplos de código
-const asCodigo = (id, ts) => ts ? `// comandos/assets.ts
-import type { WASocket, proto } from '@whiskeysockets/baileys'
-import { getFirestore } from 'firebase-admin/firestore'
-// @ts-ignore
-import { asset } from './mambo-assets.mjs'
+// ───────── ejemplos de código (estructura de plugins) ─────────
+const asCodigo = (id, ts) => `${ts ? "import type { Plugin } from '../../core/types'\n" : ''}import { getFirestore } from 'firebase-admin/firestore'
+${ts ? '// @ts-ignore\n' : ''}import { asset } from '../../core/mambo-assets.mjs'
 
-// Aquí van tus IDs: comando -> texto
-const rutas: Record<string, string> = {
-  '${id}': '¡${id}!',
-}
+export default {
+  name: '${id}',
+  aliases: [],
+  description: 'Manda un ${id} al azar',
+  async run({ sock, from, msg }) {
+    const media = await asset(getFirestore(), '${id}', '¡${id}!')
+    await sock.sendMessage(from, media ?? { text: 'Aún no hay archivos' }, { quoted: msg })
+  }
+}${ts ? ' satisfies Plugin' : ''}`;
+const asColorea = c => c.split(/(\/\/.*|'[^'\n]*'|\b(?:import|type|from|export|default|async|await|const|return|satisfies)\b|\b[A-Za-z_]\w*(?=\())/).map((p, i) =>
+  i % 2 ? `<span class="${p[0] === '/' ? 'cc' : p[0] === "'" ? 'cs' : /^(import|type|from|export|default|async|await|const|return|satisfies)$/.test(p) ? 'ck' : 'cf'}">${esc(p)}</span>` : esc(p)).join('');
 
-export async function comandoAsset(
-  sock: WASocket, m: proto.IWebMessageInfo, cmd: string
-): Promise<boolean> {
-  if (!(cmd in rutas)) return false
-  const chat = m.key!.remoteJid!
-  const msg = await asset(getFirestore(), cmd, rutas[cmd])
-  await sock.sendMessage(chat, msg ?? { text: 'No hay archivos todavía' }, { quoted: m as any })
-  return true
-}` : `// comandos/assets.js
-import { getFirestore } from 'firebase-admin/firestore'
-import { asset } from './mambo-assets.mjs'
-
-// Aquí van tus IDs: comando -> texto
-const rutas = {
-  '${id}': '¡${id}!',
-}
-
-export async function comandoAsset(sock, m, cmd) {
-  if (!Object.hasOwn(rutas, cmd)) return false
-  const chat = m.key.remoteJid
-  const msg = await asset(getFirestore(), cmd, rutas[cmd])
-  await sock.sendMessage(chat, msg ?? { text: 'No hay archivos todavía' }, { quoted: m })
-  return true
-}`;
-const asUso = ext => `// En tu manejador de mensajes
-import { comandoAsset } from './comandos/assets.${ext}'
-
-const texto = m.message?.conversation || m.message?.extendedTextMessage?.text || ''
-if (texto.startsWith('.')) {
-  const cmd = texto.slice(1).split(' ')[0].toLowerCase()
-  if (await comandoAsset(sock, m, cmd)) return
-}`;
-function asAyuda() {
-  const id = AS.id || 'keke', ts = AS.ts;
-  const bloque = c => `<div class="ascode"><button class="btn sm" data-a="ascopia">Copiar</button><pre>${esc(c)}</pre></div>`;
-  return `<section class="card ashelp"><h2>Cómo usar Assets</h2>
-    <ol><li>Escribe un ID (ejemplo: <b>${esc(id)}</b>) y toca Crear.</li><li>Abre la carpeta y sube tus GIFs.</li><li>Pon ese mismo ID en el código del bot.</li></ol>
-    <p class="mu">Copia mambo-assets.mjs dentro de la carpeta comandos y conecta firebase-admin antes de usarlo. El bot manda un archivo al azar de la carpeta.</p>
-    <div class="astabs"><button class="btn sm${ts ? ' sec' : ''}" data-a="asjs">JavaScript</button><button class="btn sm${ts ? '' : ' sec'}" data-a="asts">TypeScript</button></div>
-    <h3>1. El comando</h3>${bloque(asCodigo(id, ts))}
-    <h3>2. La ruta en el bot</h3>${bloque(asUso('js'))}
-    <p class="mu">Para otro comando, crea su carpeta aquí y agrega una línea en rutas. En WhatsApp escribes .${esc(id)}</p></section>`;
-}
-const asBotonAyuda = () => `<button class="asq" data-a="asayuda" aria-label="Ayuda" aria-expanded="${!!AS.ayuda}">?</button>`;
-
-function assetsView() {
-  if (!owner) return `<section class="card"><p class="mu">Esta sección es solo para owners.</p></section>`;
+// ───────── pantalla ─────────
+const asX = a => `<button class="asi" data-a="${a}" aria-label="Cerrar">${ic('close', 22)}</button>`;
+function asCuerpo() {
   if (!AS.id) {
-    if (!AS.lista) { if (!AS.pide) { AS.pide = true; asCarga(); } return '<p class="mu">Cargando…</p>'; }
-    return `<div class="ti">${ic('crown', 24, 'yl')}<span>Assets del bot</span>${asBotonAyuda()}</div>${AS.ayuda ? asAyuda() : ''}
-      <div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" aria-label="ID de la nueva sección"><button class="btn sm" data-a="asnew">Crear</button></div>
-      <p class="mu">El ID es lo que el bot usa para encontrar los archivos.</p>
-      <div class="asg">${AS.lista.map((s, i) => `<button class="asf c${i % 4}" data-a="asopen" data-id="${esc(s.id)}"><b>.${esc(s.id)}</b><small>${s.n || 0} archivos</small></button>`).join('') || empty('plus', 'Crea tu primera sección, por ejemplo keke.')}</div>`;
+    const l = AS.lista;
+    return `<header>${'<a class="asi" href="#inicio" aria-label="Salir">' + ic('close', 22) + '</a>'}<span></span><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
+    <div class="asscroll"><h1>Tu baúl<br>de reacciones</h1><p>${l ? `${l.length} carpetas, ${l.reduce((n, c) => n + (c.n || 0), 0)} archivos` : 'Abriendo…'}</p>
+    <div class="asg">${(l || []).map(c => `<button class="asf" style="--c:${asCol(c.id)}" data-a="asopen" data-id="${esc(c.id)}"><span>${c.portada ? asMedia(c.portada) : `<em>${esc(c.id[0])}</em>`}</span><b>.${esc(c.id)}</b><small>${c.n || 0} archivos</small></button>`).join('')}</div>
+    ${l && !l.length ? '<p>Todavía no hay carpetas. Crea la primera, por ejemplo keke.</p>' : ''}</div>
+    <button class="asfab" data-a="asnueva">${ic('plus', 22)} Nueva carpeta</button>`;
   }
   const l = AS.items;
-  return `<div class="ti"><button class="btn sm sec" data-a="asback">Volver</button><span class="asc">.${esc(AS.id)}</span>${asBotonAyuda()}</div>${AS.ayuda ? asAyuda() : ''}
-    <label class="asdrop">${ic('plus', 30)}<b>${AS.ocupado || 'Subir GIFs'}</b><small>Puedes elegir varios. Los GIFs se comprimen solos.</small><input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4"${AS.ocupado ? ' disabled' : ''}></label>
-    ${!l ? '<p class="mu">Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<figure>${!AS.url[it.id] ? '<span class="mu">…</span>' : it.tipo === 'video/mp4' ? `<video src="${AS.url[it.id]}" autoplay loop muted playsinline></video>` : `<img src="${AS.url[it.id]}" alt="">`}<figcaption>${asPeso(it.peso)}</figcaption><button data-a="asdel" data-id="${it.id}" aria-label="Borrar archivo">${ic('trash', 18)}</button></figure>`).join('')}</div>
-    ${l.length > AS.max ? '<button class="btn sec" data-a="asmore">Ver más</button>' : ''}
-    ${l.length ? '' : `<button class="lnk" data-a="asdrop">Eliminar esta sección vacía</button>`}`}`;
+  return `<header><button class="asi" data-a="asback" aria-label="Volver">‹</button><b>.${esc(AS.id)}</b><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
+  <div class="asscroll">${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
+  ${l.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${l.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
+  <label class="asfab" style="--c:${asCol(AS.id)}">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
 }
-
+function asHoja() {
+  const h = AS.hoja, id = AS.id || 'keke';
+  if (h === 'nueva') return `${asX('ascierra')}<h2>Nueva carpeta</h2><div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-label="ID"></div><p>Ese será el comando del bot.</p><button class="asbtn full" data-a="asnew">Crear carpeta</button>`;
+  if (h === 'ayuda') return `${asX('ascierra')}<h2>Cómo conectarlo</h2><ol><li><b>Crea la carpeta</b> con el ID, ej. ${esc(id)}.</li><li><b>Sube los GIFs</b> dentro.</li><li><b>En el bot,</b> pon mambo-assets.mjs en core.</li><li><b>Crea un plugin</b> con el mismo ID y usa el comando .${esc(id)}</li></ol>
+    <button class="ascard" data-a="asjs"><i style="background:#ffd23f">JS</i>Código de JavaScript</button><button class="ascard" data-a="asts"><i style="background:#3b82f6">TS</i>Código de TypeScript</button><p>Los ejemplos suponen plugins dos carpetas debajo de la raíz, como tu ping. Ajusta las rutas si cambia.</p>`;
+  if (h === 'codigo') return `<div class="asbar">${asX('asayuda')}<b>Código de ${AS.ts ? 'TypeScript' : 'JavaScript'}</b><button class="asi" data-a="ascopia" aria-label="Copiar">⧉</button></div><pre>${asColorea(asCodigo(id, AS.ts))}</pre>`;
+  const it = h && AS.items && AS.items.find(x => x.id === h);
+  return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
+}
+let asRoot;
+function asPinta() {
+  const ver = page() === 'assets' && user && owner;
+  if (!asRoot) {
+    if (!ver) return;
+    asRoot = document.createElement('div'); asRoot.id = 'as';
+    asRoot.innerHTML = '<div class="asmain"></div><div class="asveil" data-a="ascierra"></div><div class="assheet" role="dialog"></div>';
+    document.body.append(asRoot);
+  }
+  asRoot.hidden = !ver;
+  if (!ver) return;
+  asRoot.style.setProperty('--c', AS.id ? asCol(AS.id) : '#3ee6c1');
+  const [main, , hoja] = asRoot.children, a = asCuerpo(), b = asHoja();
+  if (main._h !== a) { const y = main.querySelector('.asscroll')?.scrollTop; main._h = a; main.innerHTML = a; if (y) main.querySelector('.asscroll').scrollTop = y; }
+  if (b && hoja._h !== b) { hoja._h = b; hoja.innerHTML = b; } // la hoja no se redibuja mientras escribes
+  if (!b) hoja._h = null;
+  hoja.className = 'assheet' + (b ? ' on' : '') + (AS.hoja === 'codigo' ? ' code' : '');
+}
+function assetsView() {
+  if (!owner) return `<section class="card"><p class="mu">Esta sección es solo para owners.</p></section>`;
+  queueMicrotask(() => { asPinta(); if (!AS.lista && !AS.pide) { AS.pide = true; asCarga(); } });
+  return '';
+}
+addEventListener('hashchange', () => { AS.hoja = null; asPinta(); });
 document.addEventListener('change', e => { if (e.target.id === 'asfile' && e.target.files.length) asSube(e.target.files); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.id === 'asid') document.querySelector('[data-a=asnew]').click();
+  if (e.key === 'Escape' && AS.hoja) { AS.hoja = null; asPinta(); }
+});
 MODS.push(async (a, t) => {
   if (!a.startsWith('as')) return false;
   if (!owner) return true;
   try {
-    if (a === 'asayuda') { AS.ayuda = !AS.ayuda; asPinta(); }
-    else if (a === 'asjs' || a === 'asts') { AS.ts = a === 'asts'; asPinta(); }
-    else if (a === 'ascopia') { await navigator.clipboard.writeText(t.nextElementSibling.textContent); toast('Código copiado'); }
+    if (a === 'asayuda') AS.hoja = 'ayuda';
+    else if (a === 'asnueva') AS.hoja = 'nueva';
+    else if (a === 'ascierra') AS.hoja = null;
+    else if (a === 'asjs' || a === 'asts') { AS.ts = a === 'asts'; AS.hoja = 'codigo'; }
+    else if (a === 'ascopia') { await navigator.clipboard.writeText(asCodigo(AS.id || 'keke', AS.ts)); toast('Código copiado'); }
+    else if (a === 'asver') AS.hoja = t.dataset.id;
     else if (a === 'asnew') {
       const id = $('#asid').value.trim().toLowerCase().replace(/^\./, '');
       if (!/^[a-z0-9_-]{2,24}$/.test(id)) { toast('ID de 2 a 24 caracteres: letras, números, - o _'); return true; }
       if ((await asRef(id).get()).exists) toast('Ese ID ya existe, te lo abro.');
       else await asRef(id).set({ n: 0, por: user.uid, creado: Date.now() });
-      await asCarga(); asAbre(id);
+      AS.hoja = null; document.activeElement.blur(); asCarga(); asAbre(id);
     }
     else if (a === 'asopen') asAbre(t.dataset.id);
-    else if (a === 'asback') { AS.id = null; asPinta(); }
-    else if (a === 'asmore') { AS.max += 12; asPinta(); asMiniaturas(); }
+    else if (a === 'asback') { AS.id = null; }
+    else if (a === 'asmore') { AS.max += 12; asMiniaturas(); }
     else if (a === 'asdel') {
-      if (!t.dataset.seguro) { t.dataset.seguro = 1; t.classList.add('si'); toast('Toca otra vez para borrar.'); return true; }
+      if (!t.dataset.seguro) { t.dataset.seguro = 1; t.textContent = 'Toca otra vez para borrar'; return true; }
       const it = AS.items.find(x => x.id === t.dataset.id), ref = asRef(AS.id).collection('items').doc(it.id), lote = db.batch();
       for (let i = 0; i < it.partes; i++) lote.delete(ref.collection('partes').doc(String(i)));
       lote.delete(ref); lote.update(asRef(AS.id), { n: firebase.firestore.FieldValue.increment(-1) });
-      await lote.commit(); await asCarga(); asAbre(AS.id);
+      await lote.commit(); AS.hoja = null; asCarga(); asAbre(AS.id);
     }
-    else if (a === 'asdrop') { await asRef(AS.id).delete(); AS.id = null; await asCarga(); }
+    else if (a === 'asdrop') { await asRef(AS.id).delete(); AS.id = null; asCarga(); }
+    asPinta();
   } catch (e) { toast(errMsg(e)); }
   return true;
 });
