@@ -624,6 +624,27 @@ const consulta = q => String(q)
   .replace(/^(y\s+)?qu[eé]\s+(es|son|significa)\s+/i, "")
   .replace(/\s+/g, " ").trim().slice(0, 200) || String(q).slice(0, 200);
 
+// ── Seguridad ──
+// Cabeceras que se agregan a TODA la página (no rompen el login, los juegos ni los anuncios).
+const SEGURIDAD = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "SAMEORIGIN",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "permissions-policy": "geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()",
+  "content-security-policy": "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"
+};
+// Límite de peticiones por IP (aguanta ráfagas y bots; es por servidor, así que es un freno básico).
+const LIMITES = { "/api/ia": [12, 60000], "/api/previa": [40, 60000] };
+const visitas = new Map();
+function demasiado(request, ruta) {
+  const [max, ventana] = LIMITES[ruta], ip = request.headers.get("cf-connecting-ip") || "x", k = ruta + "|" + ip, t = Date.now();
+  if (visitas.size > 5000) for (const [kk, v] of visitas) if (v[1] < t) visitas.delete(kk);
+  let v = visitas.get(k);
+  if (!v || v[1] < t) { v = [0, t + ventana]; visitas.set(k, v); }
+  return ++v[0] > max;
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -631,8 +652,14 @@ export default {
       const destino = new URL(url.pathname + url.search, FIREBASE);
       return fetch(new Request(destino, request), { redirect: "manual" });
     }
-    if (url.pathname === "/api/previa" && request.method === "GET") return previa(request, ctx);
-    if (url.pathname === "/api/ia" && request.method === "POST") return ia(request, env);
-    return env.ASSETS.fetch(request);
+    const api = url.pathname === "/api/previa" && request.method === "GET" ? "/api/previa" : url.pathname === "/api/ia" && request.method === "POST" ? "/api/ia" : null;
+    if (api) {
+      if (demasiado(request, api)) return new Response(JSON.stringify({ error: "Demasiadas peticiones. Espera un momento." }), { status: 429, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "30", "cache-control": "no-store" } });
+      return api === "/api/previa" ? previa(request, ctx) : ia(request, env);
+    }
+    const r = await env.ASSETS.fetch(request);
+    const h = new Headers(r.headers);
+    for (const k in SEGURIDAD) h.set(k, SEGURIDAD[k]);
+    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
   }
 };

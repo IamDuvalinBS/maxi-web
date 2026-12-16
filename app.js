@@ -58,11 +58,12 @@ function renderSide() {
   let g = '';
   NAV.forEach(n => { if (n[3] !== g) { g = n[3]; h += `<div class="gl">${g}</div>`; } h += `<a class="nv${n[0] === cur ? ' on' : ''}" href="#${n[0]}"${n[0] === cur ? ' aria-current="page"' : ''}><span class="nvi">${ic(n[1], 20)}</span>${n[2]}</a>`; });
   h += `<div class="fl"><button class="nv" data-a="theme"><span class="nvi">${ic('theme', 20)}</span>Cambiar tema</button>${user ? `<button class="nv" data-a="logout"><span class="nvi">${ic('logout', 20)}</span>Cerrar sesión</button>` : ''}</div>`;
-  $('#side').innerHTML = h;
+  const sd = $('#side'); if (sd._h !== h) { sd._h = h; sd.innerHTML = h; }
 }
 function renderTop() {
-  $('#top').innerHTML = `<button class="ib" id="burger" data-a="open" aria-label="Abrir menú">${ic('menu', 26)}</button>${logo()}<b>${brand()}</b><span class="sp"></span>` +
+  const tp = $('#top'), th = `<button class="ib" id="burger" data-a="open" aria-label="Abrir menú">${ic('menu', 26)}</button>${logo()}<b>${brand()}</b><span class="sp"></span>` +
     (user ? `<a href="#perfil" aria-label="Mi perfil">${avatar(40)}</a>` : `<button class="btn sec" style="margin:0;padding:8px 14px" data-a="login">Entrar</button>`);
+  if (tp._h !== th) { tp._h = th; tp.innerHTML = th; }
 }
 const ownersView = () => {
   const l = ownersL.length ? ownersL : (C.creadores || []).map(c => ({ nombre: c.nombre, avatar: c.foto }));
@@ -170,7 +171,7 @@ document.addEventListener('click', async e => {
   }
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') setMenu(false); });
-window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); });
+window.addEventListener('hashchange', () => { render(); window.scrollTo(0, 0); }, { passive: true });
 
 try { const s = localStorage.getItem('tema'); if (s) document.documentElement.dataset.theme = s; } catch (_) {}
 renderFoot(); render();
