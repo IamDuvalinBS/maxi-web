@@ -1,9 +1,7 @@
 // Assets (solo owners): pantalla propia. Firestore: assets/{id}/items/{item}/partes/{n}
 const AS = { lista: null, id: null, items: null, url: {}, max: 12, hoja: null, sube: null, ts: false };
 const AS_MAX = 4 * 1024 * 1024, AS_TROZO = 900000, AS_OK = /^(image\/(gif|jpeg|png|webp)|video\/mp4)$/;
-const AS_COL = ['#ffd23f', '#3ee6c1', '#ff6fae', '#7aa8ff', '#b9f54a', '#c58bff'];
 const asRef = id => db.collection('assets').doc(id);
-const asCol = id => AS_COL[[...id].reduce((n, c) => n + c.charCodeAt(0), 0) % AS_COL.length];
 const asPeso = b => b < 1048576 ? Math.ceil(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 const asMedia = it => !AS.url[it.id] ? '<i class="asw"></i>' : it.tipo === 'video/mp4' ? `<video src="${AS.url[it.id]}" autoplay loop muted playsinline></video>` : `<img src="${AS.url[it.id]}" alt="">`;
 
@@ -110,19 +108,38 @@ async function asComprime(f) {
   finally { if (enc && enc.state !== 'closed') enc.close(); if (dec) dec.close(); }
 }
 
-// ───────── ejemplos de código (estructura de plugins) ─────────
-const asCodigo = (id, ts) => `${ts ? "import type { Plugin } from '../../core/types'\n" : ''}import { getFirestore } from 'firebase-admin/firestore'
-${ts ? '// @ts-ignore\n' : ''}import { asset } from '../../core/mambo-assets.mjs'
+// ───────── ejemplo general: cómo cualquier bot saca los GIFs de la página ─────────
+const asCodigo = (id, ts) => `// PASO 1: conecta tu bot al mismo Firebase de la página (solo una vez)
+import { readFileSync } from 'node:fs'
+import { initializeApp, cert } from 'firebase-admin/app'
+import { getFirestore } from 'firebase-admin/firestore'
+${ts ? "import type { WASocket } from '@whiskeysockets/baileys'\n" : ''}
+// La llave se descarga en Firebase. Guárdala fuera del repo
+const llave = JSON.parse(readFileSync('../llave-firebase.json', 'utf8'))
+initializeApp({ credential: cert(llave) })
+const db = getFirestore()
 
-export default {
-  name: '${id}',
-  aliases: [],
-  description: 'Manda un ${id} al azar',
-  async run({ sock, from, msg }) {
-    const media = await asset(getFirestore(), '${id}', '¡${id}!')
-    await sock.sendMessage(from, media ?? { text: 'Aún no hay archivos' }, { quoted: msg })
-  }
-}${ts ? ' satisfies Plugin' : ''}`;
+// PASO 2: trae un archivo al azar de la carpeta que pidas
+${ts ? 'async function traerGif(id: string) {' : 'async function traerGif(id) {'}
+  const lista = await db.collection('assets').doc(id).collection('items').get()
+  if (lista.empty) return null
+  const item = lista.docs[Math.floor(Math.random() * lista.size)]
+
+  // El archivo está guardado en trozos: se ordenan y se unen
+  const partes = await item.ref.collection('partes').get()
+  const archivo = Buffer.concat(
+    partes.docs.sort((a, b) => Number(a.id) - Number(b.id)).map(p => p.data().d)
+  )
+  return item.data().tipo === 'video/mp4'
+    ? { video: archivo, gifPlayback: true }
+    : { image: archivo }
+}
+
+// PASO 3: llámalo desde cualquier comando, cambiando el ID
+${ts ? 'export async function responder(sock: WASocket, chat: string) {' : 'export async function responder(sock, chat) {'}
+  const gif = await traerGif('${id}') // el nombre de tu carpeta
+  await sock.sendMessage(chat, gif ?? { text: 'Carpeta vacía' })
+}`;
 const asColorea = c => c.split(/(\/\/.*|'[^'\n]*'|\b(?:import|type|from|export|default|async|await|const|return|satisfies)\b|\b[A-Za-z_]\w*(?=\())/).map((p, i) =>
   i % 2 ? `<span class="${p[0] === '/' ? 'cc' : p[0] === "'" ? 'cs' : /^(import|type|from|export|default|async|await|const|return|satisfies)$/.test(p) ? 'ck' : 'cf'}">${esc(p)}</span>` : esc(p)).join('');
 
@@ -131,9 +148,9 @@ const asX = a => `<button class="asi" data-a="${a}" aria-label="Cerrar">${ic('cl
 function asCuerpo() {
   if (!AS.id) {
     const l = AS.lista;
-    return `<header>${'<a class="asi" href="#inicio" aria-label="Salir">' + ic('close', 22) + '</a>'}<span></span><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
-    <div class="asscroll"><h1>Tu baúl<br>de reacciones</h1><p>${l ? `${l.length} carpetas, ${l.reduce((n, c) => n + (c.n || 0), 0)} archivos` : 'Abriendo…'}</p>
-    <div class="asg">${(l || []).map(c => `<button class="asf" style="--c:${asCol(c.id)}" data-a="asopen" data-id="${esc(c.id)}"><span>${c.portada ? asMedia(c.portada) : `<em>${esc(c.id[0])}</em>`}</span><b>.${esc(c.id)}</b><small>${c.n || 0} archivos</small></button>`).join('')}</div>
+    return `<header><a class="asi" href="#inicio" aria-label="Salir">${ic('close', 22)}</a>${logo()}<b>${brand()}</b><span class="sp"></span><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
+    <div class="asscroll"><div class="ti">${ic('crown', 24, 'yl')}<span>Assets del bot</span></div><p>${l ? `${l.length} carpetas, ${l.reduce((n, c) => n + (c.n || 0), 0)} archivos` : 'Abriendo…'}</p>
+    <div class="asg">${(l || []).map(c => `<button class="asf" data-a="asopen" data-id="${esc(c.id)}"><span>${c.portada ? asMedia(c.portada) : `<em>${esc(c.id[0])}</em>`}</span><b>.${esc(c.id)}</b><small>${c.n || 0} archivos</small></button>`).join('')}</div>
     ${l && !l.length ? '<p>Todavía no hay carpetas. Crea la primera, por ejemplo keke.</p>' : ''}</div>
     <button class="asfab" data-a="asnueva">${ic('plus', 22)} Nueva carpeta</button>`;
   }
@@ -141,14 +158,16 @@ function asCuerpo() {
   return `<header><button class="asi" data-a="asback" aria-label="Volver">‹</button><b>.${esc(AS.id)}</b><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
   <div class="asscroll">${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
   ${l.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${l.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
-  <label class="asfab" style="--c:${asCol(AS.id)}">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
+  <label class="asfab">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
 }
 function asHoja() {
   const h = AS.hoja, id = AS.id || 'keke';
   if (h === 'nueva') return `${asX('ascierra')}<h2>Nueva carpeta</h2><div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-label="ID"></div><p>Ese será el comando del bot.</p><button class="asbtn full" data-a="asnew">Crear carpeta</button>`;
-  if (h === 'ayuda') return `${asX('ascierra')}<h2>Cómo conectarlo</h2><ol><li><b>Crea la carpeta</b> con el ID, ej. ${esc(id)}.</li><li><b>Sube los GIFs</b> dentro.</li><li><b>En el bot,</b> pon mambo-assets.mjs en core.</li><li><b>Crea un plugin</b> con el mismo ID y usa el comando .${esc(id)}</li></ol>
-    <button class="ascard" data-a="asjs"><i style="background:#ffd23f">JS</i>Código de JavaScript</button><button class="ascard" data-a="asts"><i style="background:#3b82f6">TS</i>Código de TypeScript</button><p>Los ejemplos suponen plugins dos carpetas debajo de la raíz, como tu ping. Ajusta las rutas si cambia.</p>`;
-  if (h === 'codigo') return `<div class="asbar">${asX('asayuda')}<b>Código de ${AS.ts ? 'TypeScript' : 'JavaScript'}</b><button class="asi" data-a="ascopia" aria-label="Copiar">⧉</button></div><pre>${asColorea(asCodigo(id, AS.ts))}</pre>`;
+  if (h === 'ayuda') return `${asX('ascierra')}<h2>¿Cómo saca el bot los GIFs?</h2><p>La página los guarda y el bot los lee de la misma base de datos. Sirve con cualquier comando.</p>
+    <ol class="aspasos"><li><b>Aquí en la página</b>Crea una carpeta. Su nombre es el ID, por ejemplo ${esc(id)}.</li><li><b>En Firebase</b>Descarga la llave en Configuración del proyecto, Cuentas de servicio. No la subas a GitHub.</li><li><b>En tu bot</b>Conéctalo con esa llave, pide la carpeta por su ID y manda lo que te devuelva.</li></ol>
+    <p>Mira el ejemplo completo y adáptalo a tu forma de escribir comandos:</p>
+    <button class="ascard" data-a="asjs"><i>JS</i>Ejemplo en JavaScript</button><button class="ascard" data-a="asts"><i>TS</i>Ejemplo en TypeScript</button>`;
+  if (h === 'codigo') return `<div class="asbar">${asX('asayuda')}<b>Ejemplo en ${AS.ts ? 'TypeScript' : 'JavaScript'}</b><button class="asi" data-a="ascopia" aria-label="Copiar">⧉</button></div><pre>${asColorea(asCodigo(id, AS.ts))}</pre>`;
   const it = h && AS.items && AS.items.find(x => x.id === h);
   return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
 }
@@ -163,7 +182,8 @@ function asPinta() {
   }
   asRoot.hidden = !ver;
   if (!ver) return;
-  asRoot.style.setProperty('--c', AS.id ? asCol(AS.id) : '#3ee6c1');
+  const bs = getComputedStyle(document.body);
+  asRoot.style.background = bs.background;
   const [main, , hoja] = asRoot.children, a = asCuerpo(), b = asHoja();
   if (main._h !== a) { const y = main.querySelector('.asscroll')?.scrollTop; main._h = a; main.innerHTML = a; if (y) main.querySelector('.asscroll').scrollTop = y; }
   if (b && hoja._h !== b) { hoja._h = b; hoja.innerHTML = b; } // la hoja no se redibuja mientras escribes
