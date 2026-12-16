@@ -284,7 +284,7 @@ function chatView() {
     <div id="mnp" style="display:none;flex-wrap:wrap;gap:6px;padding:6px 4px"></div>
     ${esBot ? '' : `<div id="atp" class="atp" hidden><button data-a="adg"><span class="atc" style="background:linear-gradient(135deg,#8c5bff,#e040fb)">${ic('image', 22)}</span>Galería</button><button data-a="adf"><span class="atc" style="background:linear-gradient(135deg,#17e4ff,#2a7bff)">${ic('file', 22)}</span>Archivo</button></div>`}
     <div id="rpb" class="rpb" hidden></div>
-    <div class="cmp wa"><div class="cbox">${esBot ? '' : `<button class="ib stb" data-a="pan" aria-label="Stickers">${ic('sticker', 28)}</button>`}<textarea id="cm" rows="1" maxlength="${esBot ? 500 : 1000}" placeholder="${esBot ? 'Escribe un comando, ej: .menu' : 'Escribe un mensaje'}" aria-label="Mensaje" autocomplete="off"></textarea>${esBot ? '' : `<button class="ib stb" data-a="atach" aria-label="Adjuntar foto o archivo">${ic('clip', 26)}</button><button class="ib stb" data-a="cam" aria-label="Tomar foto">${ic('camera', 26)}</button>`}</div><button class="snd" data-a="send" aria-label="Enviar">${ic('send', 22)}</button>${esBot ? '' : '<input id="adg" type="file" accept="image/*" hidden><input id="adc" type="file" accept="image/*" capture="environment" hidden><input id="adf" type="file" hidden>'}</div></section>`;
+    <div class="cmp wa"><div class="cbox">${esBot ? '' : `<button class="ib stb" data-a="pan" aria-label="Stickers">${ic('sticker', 28)}</button>`}<textarea id="cm" rows="1" maxlength="${esBot ? 500 : 1000}" placeholder="${esBot ? 'Escribe un comando, ej: .menu' : 'Mensaje'}" aria-label="Mensaje" autocomplete="off"></textarea>${esBot ? '' : `<button class="ib stb" data-a="atach" aria-label="Adjuntar foto o archivo">${ic('clip', 26)}</button><button class="ib stb" data-a="cam" aria-label="Tomar foto">${ic('camera', 26)}</button>`}</div><button class="snd" data-a="send" aria-label="Enviar">${ic('send', 22)}</button>${esBot ? '' : '<input id="adg" type="file" accept="image/*" hidden><input id="adc" type="file" accept="image/*" capture="environment" hidden><input id="adf" type="file" hidden>'}</div></section>`;
 }
 function optsHtml() {
   const c = getCC(otro());
@@ -472,7 +472,7 @@ function waVuelca(el, L) {
   for (let i = 0; i < items.length; i++) {
     const cur = el.children[i];
     if (cur && hs[i] === items[i]) continue;
-    if (cur) { cur.insertAdjacentHTML('beforebegin', items[i]); cur.remove(); } else el.insertAdjacentHTML('beforeend', items[i]);
+    if (cur) { cur.insertAdjacentHTML('beforebegin', items[i]); cur.remove(); } else { el.insertAdjacentHTML('beforeend', items[i]); if (el._pos && /class="(bub|stm)/.test(items[i])) el.lastElementChild.classList.add('nuevo'); }
   }
   while (el.children.length > items.length) el.lastElementChild.remove();
   el._hs = items;
@@ -514,7 +514,7 @@ function draw() {
   const L = waLista(), peg = el._peg !== false, ult = L[L.length - 1];
   waVuelca(el, L);
   el._n = L.length;
-  if (peg || !el._pos || (ult && ult.de === user.uid)) { el._pos = 1; el._peg = true; pega(el); }
+  if (peg || !el._pos || (ult && ult.de === user.uid)) { const ya = el._pos; el._pos = 1; el._peg = true; if (ya && el.scrollHeight - el.scrollTop - el.clientHeight < 700) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' }); else pega(el); }
   fabAct(el);
 }
 const etiquetaUlt = m => m.tp === 's' ? 'Sticker' : m.tp === 'i' ? (m.tx || 'Foto') : m.tp === 'd' ? (m.nm || 'Archivo') : m.tx;

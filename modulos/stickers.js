@@ -1,24 +1,8 @@
-// Stickers: oficiales (carpeta img/stickers/) y de la comunidad (se guardan en la base de datos del bot)
-const STK = { of: [], com: [], tab: 'of', cargado: false, cargando: false, crear: null };
+// Stickers de la comunidad (se guardan en la base de datos del bot)
+const STK = { of: [], com: [], tab: 'com', cargado: false, cargando: false, crear: null };
 const STK_DIR = 'img/stickers/';
 const stkOk = s => /^(data:image\/(png|webp|jpeg|gif|svg\+xml);base64,|img\/stickers\/)/i.test(s || '');
 
-// Lee la carpeta img/stickers/. Un sitio estático no puede "listar" carpetas por sí solo,
-// así que primero se lee lista.json (hecho con tools/stickers.js) y, si no existe, se intenta el índice de la carpeta.
-async function cargaOficiales() {
-  let lista = [];
-  try {
-    const r = await fetch(STK_DIR + 'lista.json?t=' + Date.now(), { cache: 'no-store' });
-    if (r.ok) { const j = await r.json(); lista = (Array.isArray(j) ? j : []).map(x => typeof x === 'string' ? x : x && x.f).filter(Boolean); }
-  } catch (_) {}
-  if (!lista.length) {
-    try {
-      const r = await fetch(STK_DIR, { cache: 'no-store' });
-      if (r.ok) { const h = await r.text(); lista = [...h.matchAll(/href="([^"?#]+\.(?:png|webp|gif|jpe?g|svg))"/gi)].map(m => decodeURIComponent(m[1].split('/').pop())); }
-    } catch (_) {}
-  }
-  STK.of = [...new Set(lista)].filter(f => /^[\w\-. ()ñÑáéíóúÁÉÍÓÚ]+\.(png|webp|gif|jpe?g|svg)$/i.test(f)).map(f => STK_DIR + encodeURIComponent(f).replace(/%2F/g, '/'));
-}
 async function cargaComunidad() {
   if (!db) return;
   try { const s = await db.collection('stickers').orderBy('t', 'desc').limit(80).get(); STK.com = s.docs.map(d => ({ id: d.id, ...d.data() })); }
@@ -27,7 +11,7 @@ async function cargaComunidad() {
 async function cargarStickers(forzar) {
   if (STK.cargando || (STK.cargado && !forzar)) return;
   STK.cargando = true; pintaPan();
-  await Promise.all([cargaOficiales(), cargaComunidad()]);
+  await cargaComunidad();
   STK.cargando = false; STK.cargado = true; pintaPan();
 }
 function panHtml() {
@@ -39,10 +23,10 @@ function panHtml() {
       <button class="btn sm" data-a="stksave"${c.img ? '' : ' disabled'}>${ic('check', 16)}Crear sticker</button><button class="btn sec sm" data-a="stkcancel">Cancelar</button></div>
       <p class="mu stk-hint">Tu sticker quedará en la sección De la comunidad para que todos lo puedan usar.</p></div>`;
   }
-  const lista = STK.tab === 'of' ? STK.of.map(s => ({ src: s })) : STK.com.map(s => ({ src: s.img, id: s.id, uid: s.uid, n: s.n }));
+  const lista = STK.com.map(s => ({ src: s.img, id: s.id, uid: s.uid, n: s.n }));
   const grid = lista.filter(s => stkOk(s.src)).map(s => `<button class="stp" data-a="stksend" data-s="${esc(s.src)}" aria-label="${esc(s.n || 'Sticker')}"><img src="${esc(s.src)}" alt="" loading="lazy">${s.id && user && (s.uid === user.uid || owner) ? `<span class="stx" data-a="stkdel" data-id="${esc(s.id)}" role="button" aria-label="Eliminar sticker">${ic('close', 12)}</span>` : ''}</button>`).join('');
-  return `<div class="stk-tabs"><button class="${STK.tab === 'of' ? 'on' : ''}" data-a="stktab" data-k="of">Stickers oficiales</button><button class="${STK.tab === 'com' ? 'on' : ''}" data-a="stktab" data-k="com">De la comunidad</button><button class="snd sm" data-a="stkplus" aria-label="Crear sticker" title="Crear sticker">${ic('plus', 20)}</button></div>
-    <div class="stk-grid">${grid || `<p class="mu stk-vacio">${STK.cargando ? 'Cargando stickers…' : STK.tab === 'of' ? 'Aún no hay stickers oficiales. Agrega imágenes en la carpeta img/stickers/.' : 'Todavía nadie creó stickers. Toca + para hacer el primero.'}</p>`}</div>`;
+  return `<div class="stk-tabs"><b class="stk-tt">Stickers</b><button class="snd sm" data-a="stkplus" aria-label="Crear sticker" title="Crear sticker">${ic('plus', 20)}</button></div>
+    <div class="stk-grid">${grid || `<p class="mu stk-vacio">${STK.cargando ? 'Cargando stickers…' : 'Todavía nadie creó stickers. Toca + para hacer el primero.'}</p>`}</div>`;
 }
 function pintaPan() { const p = $('#pan'); if (p && !p.hidden) p.innerHTML = panHtml(); }
 
