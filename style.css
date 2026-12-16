@@ -716,3 +716,29 @@ html[data-estilo=grafito]:not([data-theme=light]){--bg:#121212;--s1:#1c1c1e;--s2
 @keyframes asw{to{background-position:-200% 0}}
 @keyframes aspin{to{rotate:360deg}}
 @media (prefers-reduced-motion:reduce){#as,#as *{animation:none!important;transition:none!important}}
+/* Assets con la estética del sitio */
+#as{background:var(--bg);color:var(--tx)}
+.asmain{background:none}
+.asmain header{background:var(--bg);border-bottom:2px solid var(--bd);justify-content:flex-start;gap:12px;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.asmain header>b{font:800 1.05rem var(--fd);color:var(--tx)}
+.asmain header .asi.q{margin-left:auto}
+.asi{background:var(--s2);border:2px solid var(--bd);border-radius:12px}
+.asi.q{background:var(--c1);color:#fff;border-color:var(--ol);box-shadow:0 3px 0 var(--ol)}
+#as p,.asf small{color:var(--mu)}
+.asscroll{padding-top:16px}
+.asg{gap:14px;margin-top:14px}
+.asf{background:var(--s1);border:2px solid var(--bd);border-radius:20px;padding:10px;box-shadow:var(--sh)}
+.asf>span{border-radius:14px;background:var(--s2);box-shadow:none}
+.asf em{color:var(--c1)}.asf b{font-size:1.05rem;color:var(--tx);overflow-wrap:anywhere}
+.asm button{background:var(--s2);border:2px solid var(--bd);border-radius:18px}
+.asfab,.asbtn{background:var(--c1);color:#fff;border:2px solid var(--ol);border-radius:14px;box-shadow:0 4px 0 var(--ol)}
+.assheet,.assheet.code{background:var(--s1);border-top:2px solid var(--bd);border-radius:22px 22px 0 0}
+.assheet h2{color:var(--tx)}
+.assheet ol.aspasos{list-style:none;padding:0;gap:10px}
+.aspasos li{padding:12px 14px;border:2px solid var(--bd);border-radius:16px;background:var(--s2)}
+.aspasos b{display:block;color:var(--c1);font-family:var(--fd)}
+.ascard{background:var(--s2);border:2px solid var(--bd);box-shadow:0 4px 0 var(--bd)}
+.ascard i{background:var(--c1);color:#fff}
+.assheet pre{background:#0b1116;color:#e8eef2;border-radius:16px;padding:14px}
+.asn{background:var(--s2);border-color:var(--c1)}
+.asn b{color:var(--c1)}#as .asn input{color:var(--tx)}
