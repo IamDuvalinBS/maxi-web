@@ -598,3 +598,40 @@ html[data-estilo=grafito]:not([data-theme=light]){--bg:#121212;--s1:#1c1c1e;--s2
   .fabs{bottom:calc(84px + env(safe-area-inset-bottom))}
   #toast{bottom:calc(88px + env(safe-area-inset-bottom))}
 }
+
+/* ===== Chats: interfaz nueva ===== */
+.stk-tt{flex:1;font-family:var(--fd);font-size:1rem}
+.chatfull{top:var(--vvt,0px);bottom:auto;height:var(--vvh,100%);background:var(--bg)}
+.chh{background:var(--s1);border-bottom:2px solid var(--bd);border-image:none;padding:8px 12px;gap:10px}
+.chh .ib{border-radius:12px}.chh .pal{color:var(--ax)}
+.msgs{margin:0;border-radius:0;border:0;padding:14px 12px 10px;gap:6px}
+.bub{max-width:82%;border:2px solid #00000066;box-shadow:0 2px 0 #00000077;border-radius:16px 16px 16px 4px}
+.bub.me{border-radius:16px 16px 4px 16px}
+.dsep{position:static;margin:10px 0 4px}
+.dsep span{background:var(--s1);color:var(--mu);border:2px solid var(--bd);text-transform:none;letter-spacing:0;font-weight:800}
+.chatfull .cmp{padding:8px 10px calc(10px + env(safe-area-inset-bottom));background:var(--s1);border-top:2px solid var(--bd);gap:8px;align-items:flex-end}
+.chatfull .cbox{background:var(--s2);border-radius:22px;padding:2px 2px}
+.cbox textarea{font-size:1rem;min-height:42px;overflow-y:auto;scrollbar-width:none}
+.cbox textarea::-webkit-scrollbar{display:none}
+.cbox .ib{padding:8px}
+.chatfull .snd{width:46px;height:46px;border-radius:16px}
+.chr .dot{width:14px;height:14px;background:var(--ax);border:2px solid var(--ol)}
+.chr{padding:14px}
+
+/* ===== Movimiento suave (todo entra deslizando o apareciendo, nada cambia de golpe) ===== */
+@media(prefers-reduced-motion:no-preference){
+  .view>*{animation:none}
+  .view.nav>*{animation:vin .22s cubic-bezier(.2,.8,.2,1) both}
+  .view.nav>.chatfull{animation:slin .28s cubic-bezier(.2,.8,.2,1) both}
+  .nuevo{animation:bin .24s cubic-bezier(.2,.9,.3,1) both}
+  .pan:not([hidden]),.opts:not([hidden]),.atp:not([hidden]),.rpb:not([hidden]),.fab:not([hidden]),.jo:not([hidden]){animation:pop .22s cubic-bezier(.2,.9,.3,1)}
+  .adj,.lbx,#scrim{animation:fin .22s ease-out}
+  .sv,.sc{animation:sup .3s cubic-bezier(.2,.8,.2,1)}
+  #side{transition:transform .3s cubic-bezier(.2,.8,.2,1),visibility 0s .3s}.menu #side{transition:transform .3s cubic-bezier(.2,.8,.2,1)}
+  .bub.me.nuevo{transform-origin:100% 100%}.bub:not(.me).nuevo{transform-origin:0 100%}
+}
+@keyframes slin{from{transform:translateX(44px);opacity:0}}
+@keyframes bin{from{opacity:0;transform:translateY(14px) scale(.95)}}
+@keyframes pop{from{opacity:0;transform:translateY(12px) scale(.98)}}
+@keyframes fin{from{opacity:0}}
+@keyframes sup{from{transform:translateY(28px);opacity:0}}

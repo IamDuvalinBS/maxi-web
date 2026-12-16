@@ -120,6 +120,7 @@ function render() {
   renderSide(); renderTop(); renderBar();
   const h = PAGES[page()]();
   if (v._h === h) return;           // nada cambió: no se vuelve a dibujar (evita tirones)
+  if (v._k !== location.hash) { v._k = location.hash; v.classList.add('nav'); clearTimeout(v._t); v._t = setTimeout(() => v.classList.remove('nav'), 340); }
   v._h = h; v.innerHTML = h;
 }
 
@@ -211,3 +212,24 @@ document.addEventListener('change', e => {
 });
 
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) navigator.serviceWorker.register('sw.js').catch(() => {});
+
+// Teclado: el chat siempre mide justo lo que queda visible, así el campo de texto nunca queda tapado
+if (window.visualViewport) {
+  const vv = window.visualViewport; let raf = 0;
+  const ajusta = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => {
+    const st = document.documentElement.style;
+    st.setProperty('--vvh', vv.height + 'px'); st.setProperty('--vvt', vv.offsetTop + 'px');
+    if (document.body.classList.contains('inchat')) {
+      if (window.scrollY) window.scrollTo(0, 0);
+      const m = document.getElementById('msgs'); if (m && m._peg !== false) m.scrollTop = m.scrollHeight;
+    }
+  }); };
+  vv.addEventListener('resize', ajusta); vv.addEventListener('scroll', ajusta); ajusta();
+}
+document.addEventListener('focusin', e => {
+  if (!e.target || !/^(cm|iam)$/.test(e.target.id)) return;
+  [60, 250, 500].forEach(ms => setTimeout(() => {
+    window.scrollTo(0, 0);
+    const cf = e.target.closest('.chatfull'), m = cf && cf.querySelector('.msgs'); if (m) m.scrollTop = m.scrollHeight;
+  }, ms));
+});
