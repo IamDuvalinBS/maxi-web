@@ -920,6 +920,7 @@ export default {
     const r = await env.ASSETS.fetch(request);
     const h = new Headers(r.headers);
     for (const k in SEGURIDAD) h.set(k, SEGURIDAD[k]);
+    if (r.ok && url.pathname.startsWith("/img/")) h.set("cache-control", "public, max-age=86400, stale-while-revalidate=604800");   // las imágenes casi nunca cambian
     return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
   }
 };
