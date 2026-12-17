@@ -91,7 +91,7 @@ const PAGES = {
     let h = '';
     if (!fb) h += `<section class="card note"><h2>Modo demo</h2><p class="mu">Falta conectar Firebase para que funcione el login con Google. Pega tus claves en config.js.</p></section>`;
     h += user ? `<section class="hero"><span class="hi">Hola,</span><h1>${esc(nombre())}</h1><p>Qué bueno verte de nuevo.</p><i class="sh1"></i><i class="sh2"></i><i class="sh3"></i></section>` : gate('Entra con Google para guardar tu perfil.');
-    h += (typeof vivoCard === 'function' ? vivoCard() : '') + (typeof botCard === 'function' ? botCard() : '') + ownersView() + postsView();
+    h += (typeof vivoCard === 'function' ? vivoCard() : '') + (typeof botCard === 'function' ? botCard() : '') + (typeof vivoChart === 'function' ? vivoChart() : '') + ownersView() + postsView();
     return h;
   },
   misiones: () => misionesView(),

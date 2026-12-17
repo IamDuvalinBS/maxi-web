@@ -859,12 +859,49 @@ export async function botApi(request, env, url) {
   } catch (e) { console.error("bot:", e); return falla("no se pudo leer", 502); }
 }
 
+// ───────── Métricas en vivo (WebSocket + Durable Object, sin Firestore) ─────────
+// Cada persona conectada es un WebSocket. El DO avisa a todos al instante cuando alguien entra o sale.
+export class Vivo {
+  constructor(state) {
+    this.state = state;
+    state.setWebSocketAutoResponse(new WebSocketRequestResponsePair("p", "o")); // ping/pong sin despertar el DO
+  }
+  async fetch(request) {
+    if (request.headers.get("Upgrade") !== "websocket") return new Response("Usa WebSocket", { status: 426 });
+    const id = (new URL(request.url).searchParams.get("id") || "").slice(0, 64) || crypto.randomUUID();
+    const [cliente, servidor] = Object.values(new WebSocketPair());
+    this.state.acceptWebSocket(servidor);
+    servidor.serializeAttachment({ id, ini: Date.now() });
+    this.difunde(null);
+    return new Response(null, { status: 101, webSocket: cliente });
+  }
+  difunde(fuera) {
+    const ahora = Date.now(), ultimo = new Map();           // id -> última vez que entró (una persona = un id, aunque tenga varias pestañas)
+    const socks = this.state.getWebSockets().filter(w => w !== fuera);
+    for (const w of socks) {
+      let a; try { a = w.deserializeAttachment(); } catch (_) { continue; }
+      if (a && (!ultimo.has(a.id) || a.ini > ultimo.get(a.id))) ultimo.set(a.id, a.ini);
+    }
+    const msg = JSON.stringify({ a: ultimo.size, j: [...ultimo.values()].filter(t => ahora - t < 60000).map(t => ahora - t) });
+    for (const w of socks) { try { w.send(msg); } catch (_) {} }
+  }
+  webSocketMessage() {}
+  webSocketClose(ws, code) { try { ws.close(code); } catch (_) {} this.difunde(ws); }
+  webSocketError(ws) { this.difunde(ws); }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/__/auth/") || url.pathname.startsWith("/__/firebase/")) {
       const destino = new URL(url.pathname + url.search, FIREBASE);
       return fetch(new Request(destino, request), { redirect: "manual" });
+    }
+    if (url.pathname === "/api/vivo") {
+      if (request.headers.get("Upgrade") !== "websocket") return new Response("Usa WebSocket", { status: 426 });
+      const o = request.headers.get("Origin");
+      if (o) { try { if (new URL(o).host !== url.host) return new Response("No permitido", { status: 403 }); } catch (_) { return new Response("No permitido", { status: 403 }); } }
+      return env.VIVO.get(env.VIVO.idFromName("global")).fetch(request);
     }
     if (/^\/api\/assets(\/|$)/.test(url.pathname) && request.method === "GET") return apiAssets(url, env);
     if (url.pathname === "/api/premium" || url.pathname.startsWith("/api/premium/")) {
