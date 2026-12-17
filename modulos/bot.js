@@ -52,14 +52,13 @@ function escuchaWA() {
 function soltarWA() { waUn.forEach(f => f()); waUn = []; waPerfil = null; waLink = null; waCode = null; }
 function waCard() {
   if (waLink === null) return '';             // aún no sabemos si está vinculado (evita parpadeos al recargar)
-  if (!botEst && !waLink) return '';          // el bot aún no está conectado a la página
   const hd = `<div class="ti sm">${ic('chat', 22)}<span>Mi WhatsApp</span></div>`;
   if (waLink) {
     const p = waPerfil, n = miles, mon = esc((p && p.moneda) || '¥enes');
-    return `<section class="card wa">${hd}${p ? `<div class="sr"><div>${mon.toUpperCase()}<b>${n(p.wallet)}</b></div><div>BANCO<b>${n(p.bank)}</b></div><div>NIVEL<b>${n(p.nivel)}</b></div></div>${p.nombre ? `<p class="mu" style="margin-top:10px">Nombre en el bot: ${esc(p.nombre)}</p>` : ''}` : `<p class="mu">Vinculado. Cargando tus datos del bot…</p>`}<button class="btn sec sm" style="margin-top:12px" data-a="wades">Desvincular</button></section>`;
+    return `<section class="card wa">${hd}${p ? `<div class="sr"><div>${mon.toUpperCase()}<b>${n(p.wallet)}</b></div><div>BANCO<b>${n(p.bank)}</b></div><div>NIVEL<b>${n(p.nivel)}</b></div></div>${p.nombre ? `<p class="mu" style="margin-top:10px">Nombre en el bot: ${esc(p.nombre)}</p>` : ''}` : `<p class="mu">WhatsApp vinculado. Tu premium se revisa en el bot.</p>`}<button class="btn sec sm" style="margin-top:12px" data-a="wades">Desvincular</button></section>`;
   }
   const vivo = waCode && waCode.exp > Date.now();
-  return `<section class="card wa">${hd}<p class="mu">Vincula tu WhatsApp para ver aquí tus ${'¥enes'}, banco y nivel del bot.</p>${vivo ? `<div class="wacode"><b>${esc(waCode.code)}</b><button class="btn sm sec" data-a="wacopy">Copiar</button></div><p>Envíale al bot por WhatsApp: <b>.vincular ${esc(waCode.code)}</b></p><p class="mu">El código vence en 10 minutos.</p>` : ''}<button class="btn" data-a="wagen">${vivo ? 'Generar otro código' : 'Generar código'}</button></section>`;
+  return `<section class="card wa">${hd}<p class="mu">Vincula tu WhatsApp para usar tu premium en el bot (y ver aquí tus ${'¥enes'}, banco y nivel si el bot los publica).</p>${vivo ? `<div class="wacode"><b>${esc(waCode.code)}</b><button class="btn sm sec" data-a="wacopy">Copiar</button></div><p>Envíale al bot por WhatsApp: <b>.vincular ${esc(waCode.code)}</b></p><p class="mu">El código vence en 10 minutos.</p>` : ''}<button class="btn" data-a="wagen">${vivo ? 'Generar otro código' : 'Generar código'}</button></section>`;
 }
 MODS.push(async (a, t) => {
   if (a === 'wagen') {
@@ -82,36 +81,32 @@ MODS.push(async (a, t) => {
 });
 
 // ---------- Misiones que desbloquean .code (pedir código de subbot en WhatsApp) ----------
-// Cada misión sale al azar, todas son de juegos/anuncios de nuestro patrocinador. Al pedir un código se gasta la misión y hay
+// Cada misión sale al azar y se cumple SOLO con juegos PATROCINADORES (sin anuncios). Al pedir un código se gasta la misión y hay
 // 1 día de espera; luego toca otra distinta. El bot revisa el progreso (misma lista en src/subbots/gestor.js → MISIONES).
 const CODE_CD = 24 * 3600000;
 const CODE_MIS = {
   f1: { n: 'fácil', tipo: 'par', meta: 3, t: 'Completa 3 partidas en juegos del patrocinador', u: 'partidas' },
   f2: { n: 'fácil', tipo: 'min', meta: 5, t: 'Juega 5 minutos a juegos del patrocinador', u: 'min' },
-  f3: { n: 'fácil', tipo: 'ads', meta: 3, t: 'Mira 3 anuncios del patrocinador', u: 'anuncios' },
   m1: { n: 'media', tipo: 'min', meta: 15, t: 'Juega 15 minutos a juegos del patrocinador', u: 'min' },
   m2: { n: 'media', tipo: 'dist', meta: 2, t: 'Prueba 2 juegos distintos del patrocinador (3 min en cada uno)', u: 'juegos' },
-  m3: { n: 'media', tipo: 'ads', meta: 8, t: 'Mira 8 anuncios del patrocinador', u: 'anuncios' },
   m4: { n: 'media', tipo: 'uno', meta: 10, t: 'Juega 10 minutos en un mismo juego del patrocinador', u: 'min' },
   d1: { n: 'difícil', tipo: 'min', meta: 30, t: 'Juega 30 minutos a juegos del patrocinador', u: 'min' },
   d2: { n: 'difícil', tipo: 'dist', meta: 4, t: 'Prueba 4 juegos distintos del patrocinador (3 min en cada uno)', u: 'juegos' },
-  d3: { n: 'difícil', tipo: 'ads', meta: 15, t: 'Mira 15 anuncios del patrocinador', u: 'anuncios' },
   d4: { n: 'difícil', tipo: 'uno', meta: 20, t: 'Juega 20 minutos en un mismo juego del patrocinador', u: 'min' }
 };
 const codeSp = () => Object.keys(JG).filter(k => JG[k].ext);
 function codeBase() {
-  const s = typeof stats === 'function' ? stats() : { pj: {}, pp: {}, ads: 0 }, pj = {}, pp = {};
+  const s = typeof stats === 'function' ? stats() : { pj: {}, pp: {} }, pj = {}, pp = {};
   for (const k of codeSp()) { pj[k] = s.pj[k] || 0; pp[k] = s.pp[k] || 0; }
-  return { pj, pp, ads: s.ads || 0 };
+  return { pj, pp };
 }
 function codeProg(m) {
-  const s = typeof stats === 'function' ? stats() : { pj: {}, pp: {}, ads: 0 }, b = (perfil.codeMision && perfil.codeMision.base) || {}, bj = b.pj || {}, bp = b.pp || {};
+  const s = typeof stats === 'function' ? stats() : { pj: {}, pp: {} }, b = (perfil.codeMision && perfil.codeMision.base) || {}, bj = b.pj || {}, bp = b.pp || {};
   const d = k => Math.max(0, (s.pj[k] || 0) - (bj[k] || 0)), ks = codeSp();
   if (m.tipo === 'min') return ks.reduce((a, k) => a + d(k), 0);
   if (m.tipo === 'uno') return ks.reduce((a, k) => Math.max(a, d(k)), 0);
   if (m.tipo === 'dist') return ks.filter(k => d(k) >= 3).length;
-  if (m.tipo === 'par') return ks.reduce((a, k) => a + Math.max(0, (s.pp[k] || 0) - (bp[k] || 0)), 0);
-  return Math.max(0, (s.ads || 0) - (b.ads || 0));
+  return ks.reduce((a, k) => a + Math.max(0, (s.pp[k] || 0) - (bp[k] || 0)), 0); // 'par': partidas
 }
 let codeAsignando = false;
 function codeAsigna() {          // elige una misión al azar distinta a la última que se hizo
@@ -123,7 +118,7 @@ function codeAsigna() {          // elige una misión al azar distinta a la últ
 }
 function codeMisionCard() {
   if (!user || !perfil) return '';
-  const hd = `<b>${ic('bot', 18)} Misión · Desbloquea .code</b>`, intro = `<p class="mu">Completa la misión del patrocinador para pedir un código de vinculación (<b>.code</b>) en el bot. Cada código gasta la misión y hay 1 día de espera antes de la siguiente (siempre distinta).</p>`;
+  const hd = `<b>${ic('bot', 18)} Misión · Desbloquea .code</b>`, intro = `<p class="mu">Completa la misión con juegos PATROCINADORES para pedir un código de vinculación (<b>.code</b>) en el bot. Cada código gasta la misión y hay 1 día de espera antes de la siguiente (siempre distinta).</p>`;
   if (owner) return `<section class="card ms"><div class="mt">${hd}</div>${intro}<div class="mr"><span class="ok">${ic('crown', 14)} Owner: puedes pedir .code sin misión</span></div></section>`;
   if (!waLink) return `<section class="card ms"><div class="mt">${hd}</div>${intro}<div class="mr"><span class="mu">${waLink === null ? 'Cargando…' : 'Vincula tu WhatsApp para que el bot reconozca tu progreso.'}</span>${waLink === null ? '' : '<a class="btn sec sm" href="#perfil">Vincular</a>'}</div></section>`;
   const resta = (perfil.codeUlt || 0) + CODE_CD - Date.now();
@@ -134,6 +129,6 @@ function codeMisionCard() {
   const cm = perfil.codeMision, m = cm && CODE_MIS[cm.id];
   if (!m) { codeAsigna(); return `<section class="card ms"><div class="mt">${hd}</div>${intro}<div class="mr"><span class="mu">Preparando tu misión…</span></div></section>`; }
   const prog = Math.min(m.meta, codeProg(m)), ok = prog >= m.meta;
-  const ir = m.tipo === 'ads' ? '<a class="btn sm" href="#misiones">Ver anuncios (abajo)</a>' : '<a class="btn sm" href="#juegos">Jugar ahora</a>';
+  const ir = '<a class="btn sm" href="#juegos">Jugar ahora</a>';
   return `<section class="card ms"><div class="mt">${hd}<span class="mu">${m.n}</span></div>${intro}<p><b>${m.t}</b></p><div class="mt"><span class="mu">${Math.floor(prog)}/${m.meta} ${m.u}</span></div><div class="jbar"><div style="transform:scaleX(${prog / m.meta})"></div></div><div class="mr">${ok ? `<span class="ok">${ic('check', 14)} Misión completa</span><span class="mu">Escribe <b>.code tu_número</b> en el bot.</span>` : ir}</div></section>`;
 }

@@ -10,20 +10,25 @@ const COS = {
   bgalaxia: { n: 'Banner Galaxia', t: 'portada', c: 'url(img/banner-galaxia.jpg) center/cover' },
   bcarrera: { n: 'Banner Carrera', t: 'portada', c: 'url(img/banner-carrera.jpg) center/cover' }
 };
+// Todas las misiones cuentan SOLO juegos PATROCINADORES (los que tienen ext:1 en juegos.js). Los juegos oficiales ya no suman.
+const spIds = () => Object.keys(JG).filter(k => JG[k].ext);
+const spMin = s => spIds().reduce((a, k) => a + ((s.pj && s.pj[k]) || 0), 0);
+const spPar = s => spIds().reduce((a, k) => a + ((s.pp && s.pp[k]) || 0), 0);
+const spJue = s => spIds().filter(k => ((s.pj && s.pj[k]) || 0) >= 1 || ((s.pp && s.pp[k]) || 0) >= 1).length;
 const MIS = [
-  { id: 'm10', t: 'Calentamiento', d: 'Juega 10 minutos en total.', meta: 10, u: 'min', f: s => s.min, rec: 'neon' },
-  { id: 'j3', t: 'Explorador', d: 'Prueba 3 juegos distintos.', meta: 3, u: 'juegos', f: s => Object.keys(s.pj).length, rec: 'olas' },
-  { id: 'm30', t: 'Maratón', d: 'Juega 30 minutos en total.', meta: 30, u: 'min', f: s => s.min, rec: 'aurora' },
-  { id: 'p15', t: 'Constante', d: 'Juega 15 partidas.', meta: 15, u: 'partidas', f: s => s.par, rec: 'galaxia' },
-  { id: 'm60', t: 'Leyenda', d: 'Juega 60 minutos en total.', meta: 60, u: 'min', f: s => s.min, rec: 'dorado' },
-  { id: 'j7', t: 'Todoterreno', d: 'Prueba 7 juegos distintos.', meta: 7, u: 'juegos', f: s => Object.keys(s.pj).length, rec: 'atardecer' },
-  { id: 'm120', t: 'Imparable', d: 'Juega 120 minutos en total.', meta: 120, u: 'min', f: s => s.min, rec: 'sakura' },
-  { id: 'a10', t: 'Patrocinado I', d: 'Mira 10 anuncios.', meta: 10, u: 'anuncios', f: s => s.ads, rec: 'bgalaxia' },
-  { id: 'a20', t: 'Patrocinado II', d: 'Mira 20 anuncios en total.', meta: 20, u: 'anuncios', f: s => s.ads, rec: 'bcarrera' }
+  { id: 'm10', t: 'Calentamiento', d: 'Juega 10 minutos en juegos patrocinadores.', meta: 10, u: 'min', f: spMin, rec: 'neon' },
+  { id: 'j3', t: 'Explorador', d: 'Prueba 3 juegos patrocinadores distintos.', meta: 3, u: 'juegos', f: spJue, rec: 'olas' },
+  { id: 'm30', t: 'Maratón', d: 'Juega 30 minutos en juegos patrocinadores.', meta: 30, u: 'min', f: spMin, rec: 'aurora' },
+  { id: 'p15', t: 'Constante', d: 'Juega 15 partidas en juegos patrocinadores.', meta: 15, u: 'partidas', f: spPar, rec: 'galaxia' },
+  { id: 'm60', t: 'Leyenda', d: 'Juega 60 minutos en juegos patrocinadores.', meta: 60, u: 'min', f: spMin, rec: 'dorado' },
+  { id: 'j7', t: 'Todoterreno', d: 'Prueba 7 juegos patrocinadores distintos.', meta: 7, u: 'juegos', f: spJue, rec: 'atardecer' },
+  { id: 'm120', t: 'Imparable', d: 'Juega 120 minutos en juegos patrocinadores.', meta: 120, u: 'min', f: spMin, rec: 'sakura' },
+  { id: 'a10', t: 'Patrocinado I', d: 'Juega 25 partidas en juegos patrocinadores.', meta: 25, u: 'partidas', f: spPar, rec: 'bgalaxia' },
+  { id: 'a20', t: 'Patrocinado II', d: 'Prueba todos los juegos patrocinadores.', meta: spIds().length, u: 'juegos', f: spJue, rec: 'bcarrera' }
 ];
 (() => { const e = document.createElement('style'); e.textContent = Object.keys(COS).filter(k => COS[k].t === 'marco').map(k => `.mk-${k}{border:3px solid transparent!important;background:linear-gradient(#10141c,#10141c) padding-box,${COS[k].c} border-box!important;box-shadow:0 0 16px -2px #ffffff55}`).join(''); document.head.appendChild(e); })();
 const marcoCls = () => (perfil && perfil.eq && perfil.eq.marco) ? ' mk-' + perfil.eq.marco : '';
-function stats() { perfil = perfil || {}; const s = perfil.stats = perfil.stats || {}; s.min = s.min || 0; s.par = s.par || 0; s.pj = s.pj || {}; s.pp = s.pp || {}; s.ads = s.ads || 0; return s; }
+function stats() { perfil = perfil || {}; const s = perfil.stats = perfil.stats || {}; s.min = s.min || 0; s.par = s.par || 0; s.pj = s.pj || {}; s.pp = s.pp || {}; return s; }
 const guardaPerfil = async d => { try { await db.collection('perfiles').doc(user.uid).set(d, { merge: true }); } catch (e) { toast(errMsg(e) + ' [guardar perfil]'); } };
 const gStats = () => guardaPerfil({ stats: { ...stats(), ts: firebase.firestore.FieldValue.serverTimestamp() } });
 const cosPrev = id => `<span class="sw2 ${COS[id].t}" style="background:${COS[id].c}"></span>`;
@@ -38,7 +43,7 @@ function acumula() {
 function hud() {
   if (!TJ) return; const s = stats(), pr = x => Math.floor(x.f(s));
   MIS.forEach(x => { if (pr(x) >= x.meta && !TJ.hechas.has(x.id)) { TJ.hechas.add(x.id); toast('¡Misión completada: ' + x.t + '! Reclama tu premio en Misiones.'); } });
-  const m = MIS.find(x => x.u !== 'anuncios' && pr(x) < x.meta); let h = $('#mhud');
+  const m = JG[TJ.id] && JG[TJ.id].ext ? MIS.find(x => pr(x) < x.meta) : null; let h = $('#mhud');
   if (!m) { if (h) h.remove(); return; }
   if (!h) { h = document.createElement('div'); h.id = 'mhud'; document.body.appendChild(h); }
   h.innerHTML = ic('target', 14) + ' ' + pr(m) + '/' + m.meta + ' ' + esc(m.u);
@@ -60,10 +65,10 @@ window.addEventListener('pagehide', () => { if (TJ) { acumula(); gStats(); } });
 // ---- Pantallas ----
 function misionesView() {
   const s = stats(), rc = perfil.rec || {};
-  return `<section class="card"><div class="ti">${ic('target', 24)}<span>Misiones</span></div><p class="mu">Juega y gana cosméticos para tu perfil. Se guardan para siempre en tu cuenta.</p></section>` + (typeof codeMisionCard === 'function' ? codeMisionCard() : '') + MIS.map(m => {
+  return `<section class="card"><div class="ti">${ic('target', 24)}<span>Misiones</span></div><p class="mu">Todas las misiones se hacen con los juegos <b>PATROCINADORES</b> (en Juegos). Los cosméticos se guardan para siempre en tu cuenta.</p></section>` + (typeof premiumCard === 'function' ? premiumCard() : '') + (typeof codeMisionCard === 'function' ? codeMisionCard() : '') + MIS.map(m => {
     const p = owner ? m.meta : Math.floor(m.f(s)), ok = p >= m.meta;
     return `<section class="card ms"><div class="mt"><b>${m.t}</b><span class="mu">${Math.min(p, m.meta)}/${m.meta} ${m.u}</span></div><p class="mu">${m.d}</p><div class="jbar"><div style="transform:scaleX(${Math.min(1, p / m.meta)})"></div></div><div class="mr"><span class="gi">${ic('gift', 18)}</span>${cosPrev(m.rec)}<span>${esc(COS[m.rec].n)}</span>${owner ? `<span class="ok">${ic('crown', 14)} Desbloqueada (owner)</span>` : rc[m.id] ? `<span class="ok">${ic('check', 14)} Reclamada</span>` : ok ? `<button class="btn" data-a="reclamar" data-id="${m.id}">Reclamar</button>` : ''}</div></section>`;
-  }).join('') + (typeof anunciosView === 'function' ? anunciosView() : '');
+  }).join('');
 }
 function perfilView() {
   const s = stats(), p = perfil, cos = owner ? Object.fromEntries(Object.keys(COS).map(k => [k, 1])) : (p.cos || {}), eq = p.eq || {}, ks = Object.keys(COS), tengo = ks.filter(k => cos[k]).length;
