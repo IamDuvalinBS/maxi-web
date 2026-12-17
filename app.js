@@ -169,6 +169,7 @@ document.addEventListener('click', async e => {
   }
   else if (a === 'login') {
     if (!fb) return toast('Falta configurar Firebase: pega tus claves en config.js.');
+    if (window.MamboApp) return MamboApp.google();
     try { await fb.signInWithPopup(new firebase.auth.GoogleAuthProvider()); }
     catch (er) {
       if (er.code === 'auth/popup-blocked' || er.code === 'auth/operation-not-supported-in-this-environment') fb.signInWithRedirect(new firebase.auth.GoogleAuthProvider());
