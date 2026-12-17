@@ -133,23 +133,26 @@ async function asMiKey() {
 }
 const AS_LANG = { curl: 'cURL', js: 'JavaScript', ts: 'TypeScript', py: 'Python' };
 const asCodigo = (id, l) => ({
-  curl: `curl "${asLink(id)}"`,
-  js: `const res = await fetch('${asLink(id)}')\nconst data = await res.json()\n\nif (data.ok) console.log(data.url) // tu gif o foto`,
-  ts: `type Asset = { ok: boolean; id: string; tipo: string; url: string }\n\nconst res = await fetch('${asLink(id)}')\nconst data = (await res.json()) as Asset\n\nif (data.ok) console.log(data.url) // tu gif o foto`,
-  py: `import requests\n\ndata = requests.get('${asLink(id)}').json()\n\nif data['ok']:\n    print(data['url'])  # tu gif o foto`
+  curl: `curl "${asLink(id)}" -o archivo`,
+  js: `const res = await fetch('${asLink(id)}')\nconst archivo = Buffer.from(await res.arrayBuffer()) // tu gif o foto\nconst tipo = res.headers.get('content-type') // video/mp4, image/gif...`,
+  ts: `const res = await fetch('${asLink(id)}')\nconst archivo: Buffer = Buffer.from(await res.arrayBuffer()) // tu gif o foto\nconst tipo: string = res.headers.get('content-type') ?? '' // video/mp4, image/gif...`,
+  py: `import requests\n\nres = requests.get('${asLink(id)}')\narchivo = res.content  # tu gif o foto\ntipo = res.headers['content-type']  # video/mp4, image/gif...`
 })[l];
 const asColorea = c => c.split(/('[^'\n]*'|"[^"\n]*"|\/\/.*|#.*|\b(?:import|type|const|await|if|as|true|false)\b|\b\d+\b|\b[A-Za-z_]\w*(?=\())/).map((p, i) =>
   i % 2 ? `<span class="${/^(\/\/|#)/.test(p) ? 'cc' : /^['"]/.test(p) ? 'cs' : /^(import|type|const|await|if|as)$/.test(p) ? 'ck' : 'cf'}">${esc(p)}</span>` : esc(p)).join('');
 
 function apiGuia() {
   const id = AS.id || AS.secs?.[0]?.id || 'ID', l = AS.lang || 'curl';
-  const resp = `{\n  "ok": true,\n  "id": "${id}",\n  "tipo": "video/mp4",\n  "url": "${location.origin}/api/assets/${id}/abc123?key=..."\n}`;
-  return `<div class="apg"><h2>Guía de inicio</h2><p>Pide el link con el ID de una carpeta y tu key, y recibes un archivo al azar.</p>
+  const resp = `200 OK\ncontent-type: video/mp4\nx-asset-id: abc123\n\n(el archivo)`;
+  const respJson = `{\n  "ok": true,\n  "id": "${id}",\n  "tipo": "video/mp4",\n  "url": "${location.origin}/api/assets/${id}/abc123?key=..."\n}`;
+  return `<div class="apg"><h2>Guía de inicio</h2><p>Pide con el ID de una carpeta y tu key, y recibes un archivo al azar.</p>
     <div class="aplink"><span><b>Tu API key</b><code>${esc(AS.key || 'Creando…')}</code></span><button class="asbtn" data-a="apkey">Copiar</button></div>
     <h3>Carpetas</h3><div class="apsecs">${!AS.secs ? '<p>Cargando…</p>' : AS.secs.map(c => `<button data-a="apid" data-id="${esc(c.id)}"><b>${esc(c.nombre)}</b><code>ID: ${esc(c.id)}</code><small>${c.archivos} archivos · copiar ID</small></button>`).join('') || '<p>Aún no hay carpetas.</p>'}</div>
     <div class="apbox"><nav>${Object.entries(AS_LANG).map(([k, n]) => `<button class="${k === l ? 'on' : ''}" data-a="apl" data-l="${k}">${n}</button>`).join('')}<button data-a="apcopia" aria-label="Copiar código">⧉</button></nav><pre>${asColorea(asCodigo(id, l))}</pre></div>
     <div class="apbox"><header><b>● Lo que te responde</b><small>solo ejemplo</small></header><pre>${asColorea(resp)}</pre></div>
-    <p><b>url</b> es el archivo, úsalo donde tu bot mande imágenes o videos. Si <b>tipo</b> es video/mp4, mándalo como GIF.</p></div>`;
+    <p>Te devuelve el archivo mismo, úsalo donde tu bot mande imágenes o videos. Si el <b>content-type</b> es video/mp4, mándalo como GIF.</p>
+    <p>¿Solo quieres la dirección en vez del archivo? Agrega <b>&amp;json=1</b> al link y responde:</p>
+    <div class="apbox"><header><b>● Con &amp;json=1</b><small>solo ejemplo</small></header><pre>${asColorea(respJson)}</pre></div></div>`;
 }
 const apiView = () => { queueMicrotask(asMiKey); return `<section class="card">${apiGuia()}</section>`; };
 MODS.push(async (a, t) => {
