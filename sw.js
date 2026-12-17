@@ -1,7 +1,7 @@
 // Caché para que la página abra casi al instante después de la primera visita.
-const V = 'mb-v54';
+const V = 'mb-v55';
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V).map(x => caches.delete(x)))).then(() => self.clients.claim())));
+self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== V && x !== 'as-blobs-v1').map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
   const r = e.request, u = new URL(r.url);
   if (r.method !== 'GET' || u.origin !== location.origin || r.cache === 'no-store' || u.pathname.endsWith('lista.json') || u.pathname.startsWith('/api/')) return;
