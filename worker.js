@@ -840,6 +840,9 @@ export async function botApi(request, env, url) {
       if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return falla("código no válido", 400);
       const v = await fsGet(env, "vinculos/" + code);
       if (!v || !v.uid || !(Number(v.exp) > Date.now())) return falla("El código no existe o ya venció. Genera otro en la página.", 404);
+      // anti robo: el código solo sirve desde el número escrito en la página (México: 521… = 52…)
+      const igual = x => soloNum(x).replace(/^521(?=\d{10}$)/, "52");
+      if (!v.num || igual(v.num) !== igual(num)) return falla("Ese código no es para este número. Genera el tuyo en la página.", 403);
       const uid = String(v.uid);
       if (!/^[\w-]{1,128}$/.test(uid)) return falla("código dañado", 400);
       // si ese número estaba ligado a otra cuenta, o esta cuenta a otro número, se limpia el vínculo viejo
