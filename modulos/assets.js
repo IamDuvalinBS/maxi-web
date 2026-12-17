@@ -2,6 +2,8 @@
 const AS = { lista: null, id: null, items: null, url: {}, max: 12, hoja: null, sube: null, ts: false };
 const AS_MAX = 4 * 1024 * 1024, AS_TROZO = 900000, AS_OK = /^(image\/(gif|jpeg|png|webp)|video\/mp4)$/;
 const asRef = id => db.collection('assets').doc(id);
+const asGrupos = () => db.collection('assets').doc('_sec').collection('items'); // secciones (mismas reglas que assets)
+const asEnSec = sec => (AS.lista || []).filter(c => ((AS.grupos || []).some(g => g.id === c.sec) ? c.sec : '') === sec);
 const asPeso = b => b < 1048576 ? Math.ceil(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
 const asMedia = it => !AS.url[it.id] ? '<i class="asw"></i>' : it.tipo === 'video/mp4' ? `<video src="${AS.url[it.id]}" autoplay loop muted playsinline></video>` : `<img src="${AS.url[it.id]}" alt="">`;
 
@@ -12,7 +14,8 @@ async function asArchivo(id, it) {
 }
 async function asCarga() {
   try {
-    const s = await db.collection('assets').get();
+    const [s, g] = await Promise.all([db.collection('assets').get(), asGrupos().get()]);
+    AS.grupos = g.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.creado - b.creado);
     AS.lista = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id));
     asPinta();
     for (const c of AS.lista) { // portada de cada carpeta
@@ -141,11 +144,11 @@ const asColorea = c => c.split(/('[^'\n]*'|"[^"\n]*"|\/\/.*|#.*|\b(?:import|type
 function apiGuia() {
   const id = AS.id || AS.secs?.[0]?.id || 'ID', l = AS.lang || 'curl';
   const resp = `{\n  "ok": true,\n  "id": "${id}",\n  "tipo": "video/mp4",\n  "url": "${location.origin}/api/assets/${id}/abc123?key=..."\n}`;
-  return `<div class="apg"><h2>Guía de inicio</h2><p>Pide el link con el ID de una sección y tu key, y recibes un archivo al azar.</p>
+  return `<div class="apg"><h2>Guía de inicio</h2><p>Pide el link con el ID de una carpeta y tu key, y recibes un archivo al azar.</p>
     <div class="aplink"><span><b>Tu API key</b><code>${esc(AS.key || 'Creando…')}</code></span><button class="asbtn" data-a="apkey">Copiar</button></div>
-    <h3>Secciones</h3><div class="apsecs">${!AS.secs ? '<p>Cargando…</p>' : AS.secs.map(c => `<button data-a="apid" data-id="${esc(c.id)}"><b>${esc(c.nombre)}</b><code>ID: ${esc(c.id)}</code><small>${c.archivos} archivos · copiar ID</small></button>`).join('') || '<p>Aún no hay secciones.</p>'}</div>
+    <h3>Carpetas</h3><div class="apsecs">${!AS.secs ? '<p>Cargando…</p>' : AS.secs.map(c => `<button data-a="apid" data-id="${esc(c.id)}"><b>${esc(c.nombre)}</b><code>ID: ${esc(c.id)}</code><small>${c.archivos} archivos · copiar ID</small></button>`).join('') || '<p>Aún no hay carpetas.</p>'}</div>
     <div class="apbox"><nav>${Object.entries(AS_LANG).map(([k, n]) => `<button class="${k === l ? 'on' : ''}" data-a="apl" data-l="${k}">${n}</button>`).join('')}<button data-a="apcopia" aria-label="Copiar código">⧉</button></nav><pre>${asColorea(asCodigo(id, l))}</pre></div>
-    <div class="apbox"><header><b>● 200 OK</b><small>application/json</small></header><pre>${asColorea(resp)}</pre></div>
+    <div class="apbox"><header><b>● Lo que te responde</b><small>solo ejemplo</small></header><pre>${asColorea(resp)}</pre></div>
     <p><b>url</b> es el archivo, úsalo donde tu bot mande imágenes o videos. Si <b>tipo</b> es video/mp4, mándalo como GIF.</p></div>`;
 }
 const apiView = () => { queueMicrotask(asMiKey); return `<section class="card">${apiGuia()}</section>`; };
@@ -158,24 +161,35 @@ MODS.push(async (a, t) => {
 
 // ───────── pantalla ─────────
 const asX = a => `<button class="asi" data-a="${a}" aria-label="Cerrar">${ic('close', 22)}</button>`;
+const asCab = (izq, titulo) => `<header>${izq}<b>${titulo}</b><span class="sp"></span><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>`;
+const asVolver = '<button class="asi" data-a="asback" aria-label="Volver">‹</button>';
 function asCuerpo() {
-  if (!AS.id) {
-    const l = AS.lista;
-    return `<header><a class="asi" href="#inicio" aria-label="Salir">${ic('close', 22)}</a>${logo()}<b>${brand()}</b><span class="sp"></span><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
-    <div class="asscroll"><div class="ti">${ic('crown', 24, 'yl')}<span>Assets del bot</span></div><p>${l ? `${l.length} carpetas, ${l.reduce((n, c) => n + (c.n || 0), 0)} archivos` : 'Abriendo…'}</p>
-    <div class="asg">${(l || []).map(c => `<button class="asf" data-a="asopen" data-id="${esc(c.id)}"><span>${c.portada ? asMedia(c.portada) : `<em>${esc(asNom(c)[0])}</em>`}</span><b>.${esc(asNom(c))}</b><code>ID: ${esc(c.id)}</code><small>${c.n || 0} archivos</small></button>`).join('')}</div>
-    ${l && !l.length ? '<p>Todavía no hay carpetas. Crea la primera, por ejemplo keke.</p>' : ''}</div>
-    <button class="asfab" data-a="asnueva">${ic('plus', 22)} Nueva carpeta</button>`;
+  const l = AS.lista;
+  if (!AS.id && AS.sec == null) {
+    const gs = [...(AS.grupos || [])]; if (asEnSec('').length) gs.push({ id: '', nombre: 'Sin sección' });
+    return `${asCab(`<a class="asi" href="#inicio" aria-label="Salir">${ic('close', 22)}</a>${logo()}`, brand())}
+    <div class="asscroll"><div class="ti">${ic('crown', 24, 'yl')}<span>Assets del bot</span></div><p>${l ? `${(AS.grupos || []).length} secciones, ${l.length} carpetas, ${l.reduce((n, c) => n + (c.n || 0), 0)} archivos` : 'Abriendo…'}</p>
+    <div class="assecs">${gs.map((g, i) => { const cs = asEnSec(g.id), ps = cs.filter(c => c.portada).slice(0, 3); return `<button class="ascard t${i % 5}" data-a="assec" data-id="${esc(g.id)}"><span class="astxt"><b>${esc(g.nombre)}</b><small>${cs.length} carpetas · ${cs.reduce((n, c) => n + (c.n || 0), 0)} archivos</small></span><span class="asfan">${ps.length ? ps.map(c => `<i>${asMedia(c.portada)}</i>`).join('') : `<em>${esc([...g.nombre][0])}</em>`}</span></button>`; }).join('')}</div>
+    ${l && !gs.length ? '<p>Crea tu primera sección, por ejemplo Keke.</p>' : ''}</div>
+    <button class="asfab" data-a="asnueva">${ic('plus', 22)} Nueva sección</button>`;
   }
-  const l = AS.items;
-  return `<header><button class="asi" data-a="asback" aria-label="Volver">‹</button><b>.${esc(asNom(asDe(AS.id)) || AS.id)}</b><button class="asi q" data-a="asayuda" aria-label="Ayuda">?</button></header>
-  <div class="asscroll"><div class="aplink"><span><b>ID: ${esc(AS.id)}</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div>${!l ? '<p>Cargando…</p>' : `<div class="asm">${l.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
-  ${l.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${l.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
+  if (!AS.id) {
+    const cs = asEnSec(AS.sec), g = (AS.grupos || []).find(x => x.id === AS.sec);
+    return `${asCab(asVolver, esc(g ? g.nombre : 'Sin sección'))}
+    <div class="asscroll"><div class="asg2">${cs.map((c, i) => `<button class="asfo t${i % 5}" data-a="asopen" data-id="${esc(c.id)}">${c.portada ? asMedia(c.portada) : `<em>${esc([...asNom(c)][0])}</em>`}<span><b>${esc(asNom(c))}</b><small>${c.n || 0} archivos · ID ${esc(c.id)}</small></span></button>`).join('')}</div>
+    ${cs.length ? '' : `<p>Sección vacía. Crea una carpeta de GIFs o fotos.</p>${g ? '<button class="asbtn" data-a="asdropsec">Eliminar sección</button>' : ''}`}</div>
+    ${g ? `<button class="asfab" data-a="asnueva">${ic('plus', 22)} Nueva carpeta</button>` : ''}`;
+  }
+  const it_ = AS.items;
+  return `${asCab(asVolver, esc(asNom(asDe(AS.id)) || AS.id))}
+  <div class="asscroll"><div class="aplink"><span><b>ID: ${esc(AS.id)}</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div><button class="asmover" data-a="asmover">Mover a otra sección</button>${!it_ ? '<p>Cargando…</p>' : `<div class="asm">${it_.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
+  ${it_.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${it_.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
   <label class="asfab">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
 }
 function asHoja() {
   const h = AS.hoja, id = AS.id || 'keke';
-  if (h === 'nueva') return `${asX('ascierra')}<h2>Nueva sección</h2><div class="asn"><b>.</b><input id="asid" maxlength="24" placeholder="keke" autocapitalize="off" autocomplete="off" enterkeyhint="done" aria-label="Nombre"></div><p>El ID se genera solo.</p><button class="asbtn full" data-a="asnew">Crear carpeta</button>`;
+  if (h === 'nueva') { const q = AS.sec == null ? 'sección' : 'carpeta'; return `${asX('ascierra')}<h2>Nueva ${q}</h2><div class="asn"><input id="asid" maxlength="24" placeholder="Nombre, ej: Keke" autocomplete="off" enterkeyhint="done" aria-label="Nombre"></div><button class="asbtn full" data-a="asnew">Crear ${q}</button>`; }
+  if (h === 'mover') return `${asX('ascierra')}<h2>Mover a</h2>${(AS.grupos || []).map(g => `<button class="asbtn full" data-a="asponer" data-id="${esc(g.id)}">${esc(g.nombre)}</button>`).join('') || '<p>Primero crea una sección.</p>'}`;
   if (h === 'ayuda') return `${asX('ascierra')}${apiGuia()}`;
   const it = h && AS.items && AS.items.find(x => x.id === h);
   return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
@@ -184,7 +198,7 @@ function asHoja() {
 let asHist = 0, asIgnora = false;
 function asAtras() {
   if (page() !== 'assets') return;
-  const quiero = (AS.id ? 1 : 0) + (AS.hoja ? 1 : 0);
+  const quiero = (AS.sec != null ? 1 : 0) + (AS.id ? 1 : 0) + (AS.hoja ? 1 : 0);
   while (asHist < quiero) { history.pushState({ as: ++asHist }, ''); }
   if (asHist > quiero) { const n = quiero - asHist; asHist = quiero; asIgnora = true; history.go(n); }
 }
@@ -192,7 +206,7 @@ addEventListener('popstate', () => {
   if (asIgnora) { asIgnora = false; return; }
   if (!asHist || page() !== 'assets') return;
   asHist--;
-  if (AS.hoja) AS.hoja = null; else AS.id = null;
+  if (AS.hoja) AS.hoja = null; else if (AS.id) AS.id = null; else AS.sec = null;
   asPinta();
 });
 let asRoot;
@@ -220,7 +234,7 @@ function assetsView() {
   queueMicrotask(() => { asMiKey(); asPinta(); if (!AS.lista && !AS.pide) { AS.pide = true; asCarga(); } });
   return '';
 }
-addEventListener('hashchange', () => { if (page() !== 'assets') { AS.hoja = null; AS.id = null; asHist = 0; } asPinta(); });
+addEventListener('hashchange', () => { if (page() !== 'assets') { AS.hoja = null; AS.id = null; AS.sec = null; asHist = 0; } asPinta(); });
 document.addEventListener('change', e => { if (e.target.id === 'asfile' && e.target.files.length) asSube(e.target.files); });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'asid') document.querySelector('[data-a=asnew]').click();
@@ -237,15 +251,20 @@ MODS.push(async (a, t) => {
     else if (a === 'ascopia') { await navigator.clipboard.writeText(asCodigo(AS.id || 'keke', AS.ts)); toast('Código copiado'); }
     else if (a === 'asver') AS.hoja = t.dataset.id;
     else if (a === 'asnew') {
-      const nombre = $('#asid').value.trim().toLowerCase().replace(/^\./, '');
-      if (!/^[a-z0-9_-]{2,24}$/.test(nombre)) { toast('Nombre de 2 a 24 caracteres: letras, números, - o _'); return true; }
-      let id = (AS.lista || []).find(c => asNom(c) === nombre)?.id;
-      if (id) toast('Ya existe, te la abro.');
-      else { id = asAzar(8); await asRef(id).set({ nombre, n: 0, por: user.uid, creado: Date.now() }); }
-      AS.hoja = null; document.activeElement.blur(); await asCarga(); asAbre(id);
+      const nombre = $('#asid').value.trim();
+      if ([...nombre].length < 2) { toast('Escribe al menos 2 caracteres'); return true; }
+      const enSec = AS.sec != null, ya = (enSec ? asEnSec(AS.sec) : AS.grupos || []).some(x => asNom(x).toLowerCase() === nombre.toLowerCase());
+      if (ya) { toast('Ya existe ese nombre'); return true; }
+      const id = asAzar(8), datos = { nombre, por: user.uid, creado: Date.now() };
+      if (enSec) await asRef(id).set({ ...datos, sec: AS.sec, n: 0 }); else await asGrupos().doc(id).set(datos);
+      AS.hoja = null; document.activeElement.blur(); await asCarga(); if (enSec) asAbre(id); else AS.sec = id;
     }
+    else if (a === 'assec') AS.sec = t.dataset.id;
+    else if (a === 'asmover') AS.hoja = 'mover';
+    else if (a === 'asponer') { await asRef(AS.id).update({ sec: t.dataset.id }); AS.sec = t.dataset.id; AS.hoja = null; toast('Carpeta movida'); await asCarga(); }
+    else if (a === 'asdropsec') { await asGrupos().doc(AS.sec).delete(); AS.sec = null; await asCarga(); }
     else if (a === 'asopen') asAbre(t.dataset.id);
-    else if (a === 'asback') { AS.id = null; }
+    else if (a === 'asback') { if (AS.id) AS.id = null; else AS.sec = null; }
     else if (a === 'asmore') { AS.max += 12; asMiniaturas(); }
     else if (a === 'asdel') {
       if (!t.dataset.seguro) { t.dataset.seguro = 1; t.textContent = 'Toca otra vez para borrar'; return true; }
