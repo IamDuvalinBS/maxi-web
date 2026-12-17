@@ -111,14 +111,18 @@ input[type=checkbox]{flex:none;width:20px;height:20px;padding:0;accent-color:var
 .hero .sh1{width:150px;height:150px;right:-40px;top:-50px;background:#ffd21f;opacity:.9}
 .hero .sh2{width:56px;height:56px;right:14px;bottom:-22px;background:#b5ff2e;opacity:.85}
 .hero .sh3{width:22px;height:22px;right:84px;bottom:-8px;border:5px solid #fff;opacity:.8}
-.owners{display:flex;flex-wrap:wrap;justify-content:center;gap:26px 22px;padding:10px 0 6px}
-.orb{display:grid;justify-items:center;gap:6px;text-align:center;width:112px}
-.orb b{font-family:var(--fd);font-size:.82rem;overflow-wrap:anywhere}
-.orb small{display:flex;gap:4px;align-items:center;color:var(--yl);font-weight:700;font-size:.78rem}
-.rg{position:relative;width:100px;height:100px;border-radius:50%;box-shadow:0 0 18px #ff2e9a66}
+.owners{display:flex;flex-wrap:wrap;justify-content:center;gap:20px 12px;padding:10px 0 6px}
+.orb{display:grid;justify-items:center;align-content:start;gap:5px;text-align:center;width:calc((100% - 24px)/3);max-width:112px;min-width:0}
+.orb b{font-family:var(--fd);font-size:.78rem;overflow-wrap:anywhere;max-width:100%}
+.orb small{display:flex;gap:3px;align-items:center;color:var(--yl);font-weight:700;font-size:.72rem}
+.rg{position:relative;width:min(100%,88px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 18px #ff2e9a66}
 .rg::before{content:'';position:absolute;inset:0;border-radius:50%;background:var(--rb);}
 .rg .ph{position:absolute;inset:5px;border-radius:50%;overflow:hidden;background:var(--s2);display:grid;place-items:center;font-family:var(--fd);font-size:2rem;font-weight:800;color:var(--tx);border:3px solid var(--bg)}
 .rg .ph img{width:100%;height:100%;object-fit:cover}
+.vivo{display:flex;align-items:center;justify-content:center;gap:6px;width:fit-content;margin:0 auto 12px;padding:5px 12px;border-radius:999px;background:var(--s1);border:1.5px solid var(--bd);font-size:.8rem;font-weight:700;color:var(--mu)}
+.vivo b{color:var(--tx);font-family:var(--fd)}.vivo em{font-style:normal;opacity:.5}.vivo small{opacity:.7;font-size:.7rem}
+.vivo i{width:8px;height:8px;border-radius:50%;background:#2ee59d;box-shadow:0 0 0 0 #2ee59d99;animation:vpulso 1.8s infinite}
+@keyframes vpulso{70%{box-shadow:0 0 0 7px #2ee59d00}100%{box-shadow:0 0 0 0 #2ee59d00}}
 @keyframes giro{to{transform:rotate(360deg)}}
 @keyframes flujo{0%,100%{background-position:0 50%}50%{background-position:100% 50%}}
 

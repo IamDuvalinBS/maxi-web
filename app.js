@@ -91,7 +91,7 @@ const PAGES = {
     let h = '';
     if (!fb) h += `<section class="card note"><h2>Modo demo</h2><p class="mu">Falta conectar Firebase para que funcione el login con Google. Pega tus claves en config.js.</p></section>`;
     h += user ? `<section class="hero"><span class="hi">Hola,</span><h1>${esc(nombre())}</h1><p>Qué bueno verte de nuevo.</p><i class="sh1"></i><i class="sh2"></i><i class="sh3"></i></section>` : gate('Entra con Google para guardar tu perfil.');
-    h += (typeof botCard === 'function' ? botCard() : '') + ownersView() + postsView();
+    h += (typeof vivoCard === 'function' ? vivoCard() : '') + (typeof botCard === 'function' ? botCard() : '') + ownersView() + postsView();
     return h;
   },
   misiones: () => misionesView(),
@@ -143,14 +143,14 @@ async function loadPerfil() {
   const ref = db.collection('perfiles').doc(user.uid);
   try {
     try { const c = await ref.get({ source: 'cache' }); if (c.exists) { perfil = c.data(); render(); } } catch (_) {}
-    loadPosts(); loadChats(); loadNews(); loadOwners(); if (typeof escuchaBot === 'function') { escuchaBot(); escuchaWA(); }           // todo en paralelo
+    loadPosts(); loadChats(); loadNews(); loadOwners(); if (typeof vivoStart === 'function') vivoStart(); if (typeof escuchaBot === 'function') { escuchaBot(); escuchaWA(); }           // todo en paralelo
     const [d] = await Promise.all([ref.get(), checkOwner()]);
     if (d.exists) { perfil = d.data(); if (!perfil.idn) { perfil.idn = newId(); await ref.set({ idn: perfil.idn }, { merge: true }); } }
     else { perfil = { nombre: (pendingName || nombre()).slice(0, 20), idn: newId() }; await ref.set({ ...perfil, creado: firebase.firestore.FieldValue.serverTimestamp() }); }
     render();
   } catch (e) { toast(errMsg(e)); }
 }
-function setUser(u) { user = u || null; perfil = null; if (chatsUnsub) { chatsUnsub(); chatsUnsub = null; } chats = []; if (typeof botUn !== 'undefined' && botUn) { botUn(); botUn = null; botEst = null; } if (typeof soltarWA === 'function') soltarWA(); if (typeof avReset === 'function') avReset(); render(); if (user) setTimeout(loadPerfil, 0); }
+function setUser(u) { if (typeof vivoStop === 'function' && (!u || (user && user.uid !== u.uid))) vivoStop(); user = u || null; perfil = null; if (chatsUnsub) { chatsUnsub(); chatsUnsub = null; } chats = []; if (typeof botUn !== 'undefined' && botUn) { botUn(); botUn = null; botEst = null; } if (typeof soltarWA === 'function') soltarWA(); if (typeof avReset === 'function') avReset(); render(); if (user) setTimeout(loadPerfil, 0); }
 
 const setMenu = on => document.body.classList.toggle('menu', on);
 document.addEventListener('click', async e => {
