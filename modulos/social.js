@@ -22,7 +22,7 @@ function chatsView() {
     fabs = `<button class="fabs2" data-a="estnuevo" data-k="t" aria-label="Estado de texto">${ic('edit', 22)}</button><button class="fabm" data-a="estnuevo" data-k="i" aria-label="Estado con foto">${ic('camera', 26)}</button>`;
   } else if (chTab === 'canales') body = canBody();
   else {
-    body = (typeof avisosBanner === 'function' ? avisosBanner() : '') + `<label class="csb">${ic('search', 18)}<input id="csb" placeholder="Buscar un chat" aria-label="Buscar un chat" autocomplete="off"></label>` + chatsLista();
+    body = (typeof avisosBanner === 'function' ? avisosBanner() : '') + `<label class="csb">${ic('search', 18)}<input id="csb" type="search" name="buscar-chat" enterkeyhint="search" placeholder="Buscar un chat" aria-label="Buscar un chat" autocomplete="off"></label>` + chatsLista();
     fabs = `<button class="fabs2 ia" data-a="goia" aria-label="Mambo IA">${ic('sparkle', 24)}</button><button class="fabm" data-a="afopen" aria-label="Agregar amigo">${ic('userplus', 26)}</button>`;
   }
   return `<div class="chtop"><div class="ti">${ic('chat', 24)}<span>Chats</span></div>${tabs}</div>${body}<div class="fabpad"></div>${fabs ? `<div class="fabs">${fabs}</div>` : ''}`;
@@ -263,3 +263,21 @@ MODS.push(async (a, t) => {
   }
   return false;
 });
+
+// ───────── teclado: ocultar el menú y subir con movimiento suave ─────────
+(() => {
+  const vv = window.visualViewport; if (!vv) return;
+  let ancho = vv.width, max = vv.height, antes = vv.height;
+  const mira = () => {
+    if (vv.width !== ancho) { ancho = vv.width; max = antes = vv.height; }   // giro de pantalla
+    max = Math.max(max, vv.height);
+    const d = antes - vv.height; antes = vv.height;
+    const e = document.activeElement;
+    document.body.classList.toggle('kb', !!e && e.matches('input,textarea') && max - vv.height > 150);
+    if (Math.abs(d) < 150 || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const mueve = (sel, y) => document.querySelectorAll(sel).forEach(x => x.animate([{ translate: `0 ${y}px` }, { translate: '0 0' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' }));
+    mueve('.chatfull .cmp, #bar', d); mueve('#afo .mxs', d / 2);
+  };
+  vv.addEventListener('resize', mira);
+  document.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement.matches('input,textarea')) document.body.classList.remove('kb'); }, 80));
+})();
