@@ -809,3 +809,7 @@ html[data-estilo=grafito]:not([data-theme=light]){--bg:#121212;--s1:#1c1c1e;--s2
 /* textos legibles aunque el color elegido sea muy fuerte o claro */
 .chatfull #tm .btn:not(.sec){background:#fff;color:#14102a}
 .chatfull .snd svg{filter:drop-shadow(0 0 2px #000a)}
+
+/* con el teclado abierto no estorban el menú ni los botones */
+body.kb #bar,body.kb .fabs{display:none}
+#csb::-webkit-search-cancel-button{-webkit-appearance:none}
