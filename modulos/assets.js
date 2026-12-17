@@ -111,6 +111,90 @@ async function asComprime(f) {
   finally { if (enc && enc.state !== 'closed') enc.close(); if (dec) dec.close(); }
 }
 
+// ───────── Mejorar a Full HD (en el teléfono) ─────────
+const asMedida = (w, h) => { const e = Math.min(1920 / Math.max(w, h), 1080 / Math.min(w, h)); return { e, W: Math.round(w * e / 2) * 2, H: Math.round(h * e / 2) * 2 }; };
+function asLienzo(W, H) {
+  const c = document.createElement('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d'); x.imageSmoothingEnabled = true; x.imageSmoothingQuality = 'high';
+  return [c, x];
+}
+async function asFotoHD(blob) {
+  const img = await createImageBitmap(blob), m = asMedida(img.width, img.height);
+  if (m.e <= 1.05) return null;
+  const [c, x] = asLienzo(m.W, m.H); x.drawImage(img, 0, 0, m.W, m.H);
+  const src = x.getImageData(0, 0, m.W, m.H), out = x.createImageData(m.W, m.H), d = src.data, o = out.data, fila = m.W * 4;
+  o.set(d);
+  for (let y = 1; y < m.H - 1; y++) for (let i = y * fila + 4; i < (y + 1) * fila - 4; i++) {
+    if (i % 4 !== 3) o[i] = d[i] * 2 - (d[i - 4] + d[i + 4] + d[i - fila] + d[i + fila]) / 4; // enfoque
+  }
+  x.putImageData(out, 0, 0);
+  for (const q of [.92, .84, .72]) {
+    const r = await new Promise(ok => c.toBlob(ok, 'image/webp', q));
+    if (r && r.size <= AS_MAX) return r;
+  }
+  return null;
+}
+async function asVideoHD(blob) {
+  if (!window.VideoEncoder) throw new Error('Este navegador no puede convertir videos. Usa Chrome actualizado.');
+  await asLib();
+  const v = document.createElement('video'), url = URL.createObjectURL(blob);
+  let enc;
+  try {
+    v.muted = true; v.playsInline = true; v.preload = 'auto';
+    await new Promise((ok, mal) => { v.onloadeddata = ok; v.onerror = () => mal(new Error('video dañado')); v.src = url; });
+    const dur = v.duration, m = asMedida(v.videoWidth, v.videoHeight), fps = 24;
+    if (m.e <= 1.05 || !(dur > 0 && dur <= 20)) return null;
+    const cfg = { codec: 'avc1.640028', width: m.W, height: m.H, framerate: fps, bitrate: Math.round(Math.min(8e6, 3.3 * 8388608 / dur)) };
+    if (!(await VideoEncoder.isConfigSupported(cfg)).supported) throw new Error('Este teléfono no puede codificar Full HD');
+    const mux = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: 'avc', width: m.W, height: m.H }, fastStart: 'in-memory' });
+    let fallo;
+    enc = new VideoEncoder({ output: (c, meta) => mux.addVideoChunk(c, meta), error: e => fallo = e });
+    enc.configure(cfg);
+    const [c, x] = asLienzo(m.W, m.H), total = Math.max(1, Math.round(dur * fps));
+    for (let i = 0; i < total; i++) {
+      const t = Math.min(dur - .001, i / fps + .001);
+      if (Math.abs(v.currentTime - t) > .0005) await new Promise(ok => { v.onseeked = ok; v.currentTime = t; });
+      x.drawImage(v, 0, 0, m.W, m.H);
+      const cuadro = new VideoFrame(c, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) });
+      enc.encode(cuadro, { keyFrame: i % 48 === 0 }); cuadro.close();
+      if (enc.encodeQueueSize > 8) await enc.flush();
+    }
+    await enc.flush();
+    if (fallo) throw fallo;
+    mux.finalize();
+    const r = new Blob([mux.target.buffer], { type: 'video/mp4' });
+    return r.size <= AS_MAX ? r : null;
+  } finally { if (enc && enc.state !== 'closed') enc.close(); URL.revokeObjectURL(url); }
+}
+async function asMejora() {
+  const id = AS.id, lista = (AS.items || []).filter(it => !it.hd);
+  if (!lista.length) { toast('Todo en esta carpeta ya está revisado'); return; }
+  let hechos = 0, igual = 0, error = '';
+  for (let n = 0; n < lista.length; n++) {
+    const it = lista[n];
+    AS.hd = { n: n + 1, de: lista.length }; asPinta();
+    try {
+      await asArchivo(id, it);
+      let blob = await (await fetch(AS.url[it.id])).blob();
+      if (it.tipo === 'image/gif') blob = await asComprime(new File([blob], 'a.gif', { type: it.tipo }));
+      if (blob.type === 'image/gif') { igual++; continue; }
+      const f = blob.type === 'video/mp4' ? await asVideoHD(blob) : await asFotoHD(blob);
+      const viejo = asRef(id).collection('items').doc(it.id);
+      if (!f) { await viejo.update({ hd: true }); it.hd = true; igual++; continue; }
+      const b = new Uint8Array(await f.arrayBuffer()), ref = asRef(id).collection('items').doc(), lote = db.batch();
+      const partes = Math.ceil(b.length / AS_TROZO);
+      for (let i = 0; i < partes; i++) lote.set(ref.collection('partes').doc(String(i)), { d: firebase.firestore.Blob.fromUint8Array(b.slice(i * AS_TROZO, (i + 1) * AS_TROZO)) });
+      lote.set(ref, { tipo: f.type, peso: f.size, partes, por: user.uid, creado: it.creado, hd: true });
+      for (let i = 0; i < it.partes; i++) lote.delete(viejo.collection('partes').doc(String(i)));
+      lote.delete(viejo);
+      await lote.commit(); hechos++;
+    } catch (e) { error = errMsg(e); }
+  }
+  AS.hd = null;
+  toast(`HD: ${hechos} mejorados, ${igual} sin cambios${error ? '. Error: ' + error : ''}`);
+  asCarga(); if (AS.id === id) asAbre(id);
+}
+
 // ───────── guía de la API (la ve cualquiera) ─────────
 const asLink = id => `${location.origin}/api/assets/${id}?key=${AS.key || 'TU_API_KEY'}`;
 const asAzar = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
@@ -185,7 +269,7 @@ function asCuerpo() {
   }
   const it_ = AS.items;
   return `${asCab(asVolver, esc(asNom(asDe(AS.id)) || AS.id))}
-  <div class="asscroll"><div class="aplink"><span><b>ID: ${esc(AS.id)}</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div><button class="asmover" data-a="asmover">Mover a otra sección</button>${!it_ ? '<p>Cargando…</p>' : `<div class="asm">${it_.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
+  <div class="asscroll"><div class="aplink"><span><b>ID: ${esc(AS.id)}</b><code>${esc(asLink(AS.id))}</code></span><button class="asbtn" data-a="aplink">Copiar</button></div><button class="asmover" data-a="asmover">Mover a otra sección</button>${it_?.length ? `<button class="asmover" data-a="ashd">${AS.hd ? `Mejorando ${AS.hd.n} de ${AS.hd.de}, no salgas` : 'Mejorar todo a Full HD'}</button>` : ''}${!it_ ? '<p>Cargando…</p>' : `<div class="asm">${it_.slice(0, AS.max).map(it => `<button data-a="asver" data-id="${it.id}">${asMedia(it)}<small>${asPeso(it.peso)}</small></button>`).join('')}</div>
   ${it_.length > AS.max ? '<button class="asbtn" data-a="asmore">Ver más</button>' : ''}${it_.length ? '' : '<p>Carpeta vacía. Sube tu primer GIF.</p><button class="asbtn" data-a="asdrop">Eliminar carpeta</button>'}`}</div>
   <label class="asfab">${AS.sube ? `<i class="aspin"></i> Subiendo ${AS.sube.n} de ${AS.sube.de}` : `${ic('plus', 22)} Subir GIFs<input id="asfile" type="file" multiple accept="image/gif,image/jpeg,image/png,image/webp,video/mp4">`}</label>`;
 }
@@ -268,6 +352,11 @@ MODS.push(async (a, t) => {
     else if (a === 'asdropsec') { await asGrupos().doc(AS.sec).delete(); AS.sec = null; await asCarga(); }
     else if (a === 'asopen') asAbre(t.dataset.id);
     else if (a === 'asback') { if (AS.id) AS.id = null; else AS.sec = null; }
+    else if (a === 'ashd') {
+      if (AS.hd) return true;
+      if (!t.dataset.seguro) { t.dataset.seguro = 1; t.textContent = 'Reemplaza los originales. Toca otra vez'; return true; }
+      asMejora();
+    }
     else if (a === 'asmore') { AS.max += 12; asMiniaturas(); }
     else if (a === 'asdel') {
       if (!t.dataset.seguro) { t.dataset.seguro = 1; t.textContent = 'Toca otra vez para borrar'; return true; }

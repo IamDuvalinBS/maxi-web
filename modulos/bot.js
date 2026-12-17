@@ -63,10 +63,12 @@ function waCard() {
 MODS.push(async (a, t) => {
   if (a === 'wagen') {
     const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(8)), code = [...r].map(x => al[x % al.length]).join('');
+    const num = (prompt('Escribe tu número de WhatsApp con código de país (ej. 57 300 1234567). El código solo servirá desde ese número.') || '').replace(/\D/g, '');
+    if (!/^\d{8,16}$/.test(num)) { toast('Número no válido'); return true; }
     try {
       if (waCode) db.collection('vinculos').doc(waCode.code).delete().catch(() => {});
       const exp = Date.now() + 10 * 60000;
-      await db.collection('vinculos').doc(code).set({ uid: user.uid, nombre: nombre(), exp });
+      await db.collection('vinculos').doc(code).set({ uid: user.uid, nombre: nombre(), exp, num });
       waCode = { code, exp }; render();
     } catch (e) { toast(errMsg(e)); }
     return true;
