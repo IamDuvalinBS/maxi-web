@@ -27,7 +27,7 @@ const prError = j => ({ activo: 'Ya tienes premium activo.', sinmision: 'Primero
 function premiumCard() {
   if (!user || !perfil) return '';
   const hd = `<b>${ic('crown', 18)} Premium · 15 días</b>`;
-  const intro = `<p class="mu">Desbloquea los comandos <b>NSFW (+18)</b> del bot y los comandos premium que vienen. Se consigue con una misión difícil de juegos PATROCINADORES y dura 15 días; al vencer puedes repetirla.</p>`;
+  const intro = `<p class="mu">Comandos <b>+18</b> y premium por 15 días. Puedes repetirla.</p>`;
   const vincula = waLink === false ? `<div class="mr"><span class="mu">Para usarlo en WhatsApp vincula tu número.</span><a class="btn sec sm" href="#perfil">Vincular</a></div>` : '';
   if (typeof owner !== 'undefined' && owner) return `<section class="card ms"><div class="mt">${hd}</div>${intro}<div class="mr"><span class="ok">${ic('crown', 14)} Owner: premium permanente</span></div></section>`;
   prCarga();
