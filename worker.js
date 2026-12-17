@@ -412,4 +412,335 @@ const puntua = (r, ts) => {
   for (const w of ts) if (t.includes(w)) s += 3;
   if (/\.(edu|gov|gob)(\.|$)/.test(r.d)) s += 2;
   if (/wikipedia\.org$/.test(r.d)) s += 1;
-  if (/(^|\.)(medium|quora|reddit|tiktok|pinterest|facebook)\./.test(r.d)) s -= 
+  if (/(^|\.)(medium|quora|reddit|tiktok|pinterest|facebook)\./.test(r.d)) s -= 1;
+  s -= Math.max(0, r.t.length - 90) / 40;
+  return s;
+};
+
+// nivel: 1 = 2 páginas, 2 = 4 páginas, 3 = 6 páginas + un salto a enlaces internos
+async function investigar(q, nivel = 2) {
+  const k = "i" + nivel + ":" + normal(q).slice(0, 140);
+  const guardado = delMemo(k);
+  if (guardado !== null) return guardado;
+
+  const ts = palabras(q);
+  if (!ts.length) return [];
+  const ac = new AbortController(), to = setTimeout(() => ac.abort(), 16000);
+
+  const crudos = [];
+  const lanzar = async fn => { try { crudos.push(...await fn(q, ac.signal)); } catch (_) {} };
+  await Promise.all([lanzar(enWikipedia), lanzar(enDuckDuckGo), lanzar(enMojeek), lanzar(enBing), lanzar(enGoogle)]);
+
+  const vistos = new Set(), porDominio = new Map(), orden = [];
+  for (const r of crudos) {
+    let d; try { d = new URL(r.u).hostname.replace(/^www\./, ""); } catch (_) { continue; }
+    if (vistos.has(r.u) || /(^|\.)(google|bing|duckduckgo|mojeek|startpage)\.[a-z]+$/.test(d)) continue;
+    if ((porDominio.get(d) || 0) >= 2) continue;
+    porDominio.set(d, (porDominio.get(d) || 0) + 1);
+    vistos.add(r.u);
+    orden.push({ t: r.t, u: r.u, x: r.x || "", d, p: puntua({ t: r.t, u: r.u, x: r.x, d }, ts) });
+  }
+  orden.sort((a, b) => b.p - a.p);
+
+  const cuantas = nivel >= 3 ? 6 : nivel === 2 ? 4 : 2;
+  const elegidas = orden.slice(0, cuantas);
+  if (!elegidas.length) { clearTimeout(to); return []; }
+
+  await mapa(elegidas, 3, async f => {
+    try {
+      const h = await baja(f.u, ac.signal, 240000);
+      const e = extrae(h);
+      if (e.titulo) f.t = e.titulo;
+      if (e.texto.length > 200) f.x = e.texto;
+      if (nivel >= 2) f.links = enlacesInternos(h, f.u, ts);
+    } catch (_) {}
+  });
+
+  if (nivel >= 3) {
+    const mejor = elegidas.find(f => (f.x || "").length > 900 && f.links?.length);
+    if (mejor) {
+      await mapa(mejor.links.slice(0, 2), 2, async l => {
+        try {
+          const e = extrae(await baja(l.u, ac.signal, 180000));
+          if (e.texto.length > 400) elegidas.push({ t: e.titulo || l.t, u: l.u, x: e.texto, d: new URL(l.u).hostname });
+        } catch (_) {}
+      });
+    }
+  }
+  clearTimeout(to);
+
+  const out = elegidas.filter(f => (f.x || "").length > 120);
+  alMemo(k, out);
+  return out;
+}
+
+const contexto = f => f.map((x, i) => `[${i + 1}] ${x.t} (${x.d})\n${x.u}\n${x.x.slice(0, 1800)}`).join("\n\n").slice(0, 9000);
+
+
+// Un intento contra un proveedor. Devuelve texto o lanza.
+async function pedir(p, msgs, env, signal, request, extra) {
+  if (p.tipo === "ddg") return ddg(p, msgs, signal);
+
+  // Los modelos de OpenAI (gpt-5-*) piden max_completion_tokens y no aceptan temperature.
+  const cuerpo = p.oai
+    ? { messages: [{ role: "system", content: sistema(extra) }, ...msgs], max_completion_tokens: 900 }
+    : { messages: [{ role: "system", content: sistema(extra) }, ...msgs], max_tokens: 900, temperature: 0.7, stream: false };
+
+  if (p.tipo === "cf") {
+    if (!env.AI) throw new Error("sin binding AI");
+    return sacaTexto(await env.AI.run(p.modelo, cuerpo, { signal }));
+  }
+
+  const url = new URL(p.url);
+  if (p.referrer) url.searchParams.set("referrer", new URL(request.url).origin);
+
+  const cabeceras = { "content-type": "application/json", accept: "application/json", "user-agent": UA };
+  if (p.keyEnv && env[p.keyEnv]) cabeceras.authorization = "Bearer " + env[p.keyEnv];
+
+  const r = await fetch(url, {
+    method: "POST",
+    signal,
+    headers: cabeceras,
+    body: JSON.stringify(p.modelo ? { ...cuerpo, model: p.modelo } : cuerpo)
+  });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+
+  const ct = r.headers.get("content-type") || "";
+  if (/json/i.test(ct)) return sacaTexto(await r.json());
+  return String(await r.text()).trim();                                        // algunos devuelven texto plano
+}
+
+// Envuelve un intento con su propio reloj y su AbortController.
+function conLimite(ms, fn) {
+  const ac = new AbortController();
+  const t = setTimeout(() => ac.abort(), ms);
+  return fn(ac.signal).finally(() => clearTimeout(t));
+}
+
+
+// ── Sesión de Firebase (JWT) y límite por persona ────────────────────────────
+let JWKS = null, JWKS_T = 0;
+const jwks = async () => {
+  if (JWKS && Date.now() - JWKS_T < 3600e3) return JWKS;
+  const r = await fetch("https://www.googleapis.com/robot/v1/metadata/jwk/securetoken@system.gserviceaccount.com");
+  JWKS = (await r.json()).keys; JWKS_T = Date.now(); return JWKS;
+};
+const b64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), c => c.charCodeAt(0));
+export async function uidDe(request, jw = jwks) {
+  const tk = (request.headers.get("authorization") || "").replace(/^Bearer /, ""), p = tk.split(".");
+  if (p.length !== 3) return null;
+  try {
+    const h = JSON.parse(new TextDecoder().decode(b64u(p[0]))), d = JSON.parse(new TextDecoder().decode(b64u(p[1])));
+    if (h.alg !== "RS256" || d.aud !== PROYECTO || d.iss !== "https://securetoken.google.com/" + PROYECTO || !d.sub || !(d.exp * 1000 > Date.now())) return null;
+    const k = (await jw()).find(x => x.kid === h.kid); if (!k) return null;
+    const key = await crypto.subtle.importKey("jwk", k, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+    return (await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(p[2]), new TextEncoder().encode(p[0] + "." + p[1]))) ? d.sub : null;
+  } catch (_) { return null; }
+}
+const uso = new Map();                                                          // límite por persona: 12 mensajes por minuto
+const limite = uid => { const n = Date.now(), l = (uso.get(uid) || []).filter(t => n - t < 60000); l.push(n); uso.set(uid, l); if (uso.size > 5000) uso.clear(); return l.length <= 12; };
+
+async function ia(request, env) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return json({ ok: false }, 403);
+  const uid = await uidDe(request);
+  if (!uid) return json({ ok: false, e: "sesion" }, 401);
+  if (!limite(uid)) return json({ ok: false, e: "rapido" }, 429);
+
+  let body; try { body = await request.json(); } catch (_) { return json({ ok: false }, 400); }
+  const msgs = (Array.isArray(body.messages) ? body.messages : []).slice(-12)
+    .filter(m => m && (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim())
+    .map(m => ({ role: m.role, content: m.content.slice(0, 2000) }));
+  if (!msgs.length || msgs[msgs.length - 1].role !== "user") return json({ ok: false }, 400);
+
+  const pregunta = msgs[msgs.length - 1].content;
+  const quiere = body.buscar === true || (body.buscar !== false && !CHARLA.test(pregunta.trim()));
+  const nivel = Math.min(3, Math.max(1, Number(body.profundidad) || (FRESCO.test(pregunta) ? 2 : 1)));
+
+  let fuentes = [], extra = "", directa = null;
+  if (quiere) {
+    const q = consulta(pregunta);
+    const ac = new AbortController(), to = setTimeout(() => ac.abort(), 12000);
+    [directa, fuentes] = await Promise.all([
+      respuestaDirecta(q, ac.signal).catch(() => null),
+      investigar(q, nivel).catch(() => [])
+    ]);
+    clearTimeout(to);
+
+    if (directa) {
+      extra = "RESPUESTA ENCONTRADA en " + directa.de + " (cópiala literal, en una o dos frases):\n\n" + directa.texto +
+        (fuentes.length ? "\n\nFuentes de apoyo para citar con [n]:\n\n" + contexto(fuentes) : "");
+    } else if (fuentes.length) {
+      extra = "Contexto web recuperado ahora mismo. Para datos actuales usa SOLO esto y cita con [n]; si no alcanza, dilo y no inventes:\n\n" + contexto(fuentes);
+    }
+  }
+
+  const k = clave(msgs) + (quiere ? "#w" + nivel : "");
+  const guardada = delMemo(k);
+  if (guardada) return json({ ok: true, texto: guardada, cache: true });
+
+  // Llaves opcionales: si existen, van primero; si no, la red gratis de siempre.
+  const cadena = [
+    ...(env.OPENAI_KEY ? [{ id: "gpt5-nano", tipo: "oa", oai: true, url: "https://api.openai.com/v1/chat/completions", modelo: "gpt-5-nano", keyEnv: "OPENAI_KEY" }] : []),
+    ...(env.OPENAI_KEY ? [{ id: "gpt5", tipo: "oa", oai: true, url: "https://api.openai.com/v1/chat/completions", modelo: "gpt-5", keyEnv: "OPENAI_KEY" }] : []),
+    ...(env.POLLEN_KEY ? [{ id: "pollen-gpt54", tipo: "oa", oai: true, url: "https://gen.pollinations.ai/v1/chat/completions", modelo: "openai/gpt-5.4-nano", keyEnv: "POLLEN_KEY" }] : []),
+    ...(env.OPENROUTER_KEY ? [{ id: "openrouter", tipo: "oa", url: "https://openrouter.ai/api/v1/chat/completions", modelo: "openai/gpt-5-nano", keyEnv: "OPENROUTER_KEY" }] : []),
+    ...PROVEEDORES
+  ];
+
+  const deadline = Date.now() + 45000;                                          // presupuesto total de la respuesta
+  let ultimo = "";
+  for (const p of cadena) {
+    if (p.tipo === "cf" && !env.AI) continue;
+    const resto = deadline - Date.now();
+    if (resto < 3000) break;
+    try {
+      const texto = await conLimite(Math.min(20000, resto), signal => pedir(p, msgs, env, signal, request, extra));
+      if (texto) {
+        const recorte = texto.slice(0, 4000);
+        alMemo(k, recorte);
+        return json({ ok: true, texto: recorte, fuentes: fuentes.map(f => ({ t: f.t, u: f.u })) });
+      }
+      ultimo = p.id + ": respuesta vacía";
+    } catch (err) {
+      ultimo = p.id + ": " + String((err && err.message) || err);
+    }
+  }
+
+  // Si ningún modelo contesta pero hay respuesta literal, se sirve tal cual.
+  if (directa) return json({ ok: true, texto: directa.texto, fuentes: fuentes.map(f => ({ t: f.t, u: f.u })), directo: true });
+  return json({ ok: false, e: "ia", d: ultimo.slice(0, 200) }, 503);
+}
+
+// Chit-chat que no merece búsqueda
+const CHARLA = /^(hola|buenas|buenos d[ií]as|buenas (tardes|noches)|hey|ey|qu[eé] tal|c[oó]mo est[aá]s|gracias|ok|vale|dale|s[ií]|no|jaja+|xd|qui[eé]n eres|qu[eé] eres|qu[eé] puedes hacer|ayuda|c[oó]mo funciona)[\s!?.]*$/i;
+
+// Preguntas que piden dato fresco: suben la profundidad
+const FRESCO = /\b(hoy|ayer|ahora|actual|actualmente|últim[oa]s?|noticias?|precio|cu[aá]nto (cuesta|sale|vale)|qu[eé] (es|son|significa|significan|era)|qui[eé]n (es|fue|gan[oó])|qu[ií]enes|d[oó]nde (est[aá]|queda)|c[oó]mo (se|hago|funciona)|cu[aá]l (es|fue)|clima|resultado|cotizaci[oó]n|estreno|sali[oó]|meme|jerga|slang|tendencia|viral|moda|se dice|202\d)\b/i;
+
+// Deja la consulta limpia para el buscador: sin "oye bro" ni "qué es".
+const consulta = q => String(q)
+  .replace(/^(oye|ey|bro|hermano|pues|bueno|a ver)[\s,]+/gi, "")
+  .replace(/^(y\s+)?qu[eé]\s+(es|son|significa)\s+/i, "")
+  .replace(/\s+/g, " ").trim().slice(0, 200) || String(q).slice(0, 200);
+
+// ── Seguridad ──
+// Cabeceras que se agregan a TODA la página (no rompen el login, los juegos ni los anuncios).
+const SEGURIDAD = {
+  "x-content-type-options": "nosniff",
+  "x-frame-options": "SAMEORIGIN",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "strict-transport-security": "max-age=31536000; includeSubDomains",
+  "permissions-policy": "geolocation=(), payment=(), usb=(), serial=(), bluetooth=(), interest-cohort=()",
+  "content-security-policy": "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"
+};
+// Límite de peticiones por IP (aguanta ráfagas y bots; es por servidor, así que es un freno básico).
+const LIMITES = { "/api/ia": [12, 60000], "/api/previa": [40, 60000] };
+const visitas = new Map();
+function demasiado(request, ruta) {
+  const [max, ventana] = LIMITES[ruta], ip = request.headers.get("cf-connecting-ip") || "x", k = ruta + "|" + ip, t = Date.now();
+  if (visitas.size > 5000) for (const [kk, v] of visitas) if (v[1] < t) visitas.delete(kk);
+  let v = visitas.get(k);
+  if (!v || v[1] < t) { v = [0, t + ventana]; visitas.set(k, v); }
+  return ++v[0] > max;
+}
+
+// API de assets con key:  /api/assets  (secciones) · /api/assets/<ID> (archivo al azar; con &json=1 devuelve su dirección) · /api/assets/<ID>/<item> (archivo)
+// Secreto FIREBASE_SA = JSON completo de la cuenta de servicio
+const FS = `https://firestore.googleapis.com/v1/projects/${PROYECTO}/databases/(default)/documents/`;
+let saToken = null;
+const b64sa = d => btoa(typeof d === "string" ? d : String.fromCharCode(...new Uint8Array(d))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function tokenSA(env) {
+  if (saToken && saToken.exp > Date.now()) return saToken.t;
+  const sa = JSON.parse(env.FIREBASE_SA), ahora = Math.floor(Date.now() / 1000);
+  const base = b64sa(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." + b64sa(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/datastore", aud: "https://oauth2.googleapis.com/token", iat: ahora, exp: ahora + 3600 }));
+  const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----|\s/g, "")), c => c.charCodeAt(0));
+  const llave = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const firma = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", llave, new TextEncoder().encode(base));
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: base + "." + b64sa(firma) }) });
+  if (!r.ok) throw new Error("token " + r.status);
+  saToken = { t: (await r.json()).access_token, exp: Date.now() + 3300000 };
+  return saToken.t;
+}
+const keysOk = new Map(), listas = new Map();      // keys ya validadas (1 h) y listas de archivos por sección (5 min)
+export async function apiAssets(url, env) {
+  const [id = "", item, mas] = url.pathname.slice("/api/assets".length).split("/").filter(Boolean);
+  const key = url.searchParams.get("key") || "";
+  const json = (o, status = 200) => new Response(JSON.stringify(o), { status, headers: { "access-control-allow-origin": "*", "content-type": "application/json", "cache-control": "no-store" } });
+  const falla = (error, status) => json({ ok: false, error }, status);
+  if (!env.FIREBASE_SA) return falla("falta el secreto FIREBASE_SA", 500);
+  if (!/^mb_[a-z0-9]{24}$/.test(key)) return falla("falta tu API key", 401);
+  if (mas !== undefined || !/^[\w-]{0,40}$/.test(id) || (item && !/^\w{1,40}$/.test(item))) return falla("ruta no válida", 400);
+  try {
+    const lee = async ruta => {                           // el token solo se pide cuando de verdad hay que leer Firestore
+      const r = await fetch(FS + ruta, { headers: { authorization: "Bearer " + await tokenSA(env) } });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error("firestore " + r.status);
+      return r.json();
+    };
+    if (!(keysOk.get(key) > Date.now())) {
+      if (!await lee("apikeys/" + key)) return falla("API key no válida", 401);
+      keysOk.set(key, Date.now() + 3600000);
+    }
+    if (!id) {
+      const l = (await lee("assets?pageSize=300")) || {};
+      return json({ ok: true, secciones: (l.documents || []).map(d => { const sid = d.name.split("/").pop(); return { id: sid, nombre: d.fields.nombre?.stringValue || sid, archivos: Number(d.fields.n?.integerValue || 0) }; }) });
+    }
+    const cache = globalThis.caches?.default;
+    // Lista de archivos de la sección (5 min): sirve para elegir uno al azar y para saber si un archivo sigue existiendo
+    const lista = async (forzar = false) => {
+      let l = listas.get(id);
+      if (l && l.hasta > Date.now() && !(forzar && Date.now() - l.leida > 30000)) return l;
+      const docs = (await lee(`assets/${id}/items?pageSize=300&mask.fieldPaths=tipo`))?.documents || [];
+      l = { leida: Date.now(), hasta: Date.now() + 300000, items: docs.map(d => ({ item: d.name.split("/").pop(), tipo: d.fields.tipo.stringValue })) };
+      if (l.items.length) listas.set(id, l); else listas.delete(id);   // una sección vacía no se guarda
+      return l;
+    };
+    // Un archivo se lee de Firestore una sola vez y se guarda 1 día en el caché. Si ya no está en la lista, se borra del caché.
+    const archivo = async nombre => {
+      let l = await lista();
+      if (!l.items.some(x => x.item === nombre)) l = await lista(true);   // quizá es nuevo: relee la lista (máx. cada 30 s)
+      const clave = new Request(`${url.origin}/api/assets/${id}/${nombre}`);
+      if (!l.items.some(x => x.item === nombre)) { await cache?.delete(clave); return falla("no existe", 404); }
+      const guardado = await cache?.match(clave);
+      if (guardado) return guardado;
+      const [meta, partes] = await Promise.all([lee(`assets/${id}/items/${nombre}`), lee(`assets/${id}/items/${nombre}/partes`)]);
+      if (!meta) return falla("no existe", 404);
+      const trozos = partes.documents.sort((a, b) => a.name.split("/").pop() - b.name.split("/").pop()).map(p => Uint8Array.from(atob(p.fields.d.bytesValue), c => c.charCodeAt(0)));
+      const r = new Response(await new Blob(trozos).arrayBuffer(), { headers: { "access-control-allow-origin": "*", "content-type": meta.fields.tipo.stringValue, "cache-control": "public, max-age=86400" } });
+      await cache?.put(clave, r.clone());
+      return r;
+    };
+    if (item) return archivo(item);
+    const l = await lista();
+    if (!l.items.length) return falla("sección vacía o no existe", 404);
+    const d = l.items[Math.floor(Math.random() * l.items.length)];
+    // ?json=1 -> en vez del archivo, devuelve { ok, id, tipo, url } (por si solo quieres la dirección)
+    if (url.searchParams.has("json")) return json({ ok: true, id, tipo: d.tipo, url: `${url.origin}/api/assets/${id}/${d.item}?key=${key}` });
+    // Por defecto devuelve el archivo al azar en la misma petición (una sola ida y vuelta)
+    const r = await archivo(d.item);
+    if (!r.ok) return r;
+    const h = new Headers(r.headers); h.set("cache-control", "no-store"); h.set("x-asset-id", d.item);
+    return new Response(r.body, { status: 200, headers: h });
+  } catch (e) { console.error("assets:", e); return falla("no se pudo leer", 502); }
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith("/__/auth/") || url.pathname.startsWith("/__/firebase/")) {
+      const destino = new URL(url.pathname + url.search, FIREBASE);
+      return fetch(new Request(destino, request), { redirect: "manual" });
+    }
+    if (/^\/api\/assets(\/|$)/.test(url.pathname) && request.method === "GET") return apiAssets(url, env);
+    const api = url.pathname === "/api/previa" && request.method === "GET" ? "/api/previa" : url.pathname === "/api/ia" && request.method === "POST" ? "/api/ia" : null;
+    if (api) {
+      if (demasiado(request, api)) return new Response(JSON.stringify({ error: "Demasiadas peticiones. Espera un momento." }), { status: 429, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "30", "cache-control": "no-store" } });
+      return api === "/api/previa" ? previa(request, ctx) : ia(request, env);
+    }
+    const r = await env.ASSETS.fetch(request);
+    const h = new Headers(r.headers);
+    for (const k in SEGURIDAD) h.set(k, SEGURIDAD[k]);
+    return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
+  }
+};
