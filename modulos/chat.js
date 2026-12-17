@@ -510,7 +510,7 @@ function chsPinta() {
   else h = ic('lock', 12) + 'Chat privado' + (efiSeg > 0 ? ' · ' + ic('clock', 12) + efiTxt(efiSeg) : '');
   if (el._h !== h) { el._h = h; el.innerHTML = h; }
 }
-setInterval(chsPinta, 5000);
+setInterval(() => { if (!document.hidden) chsPinta(); }, 5000);   // con la pestaña oculta no se gasta batería
 const efiBorrados = new Set();
 setInterval(() => {                                       // los mensajes temporales se van solos
   if (!curChat || curChat === 'bot' || !msgs.some(m => m.exp)) return;

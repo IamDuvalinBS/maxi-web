@@ -5,44 +5,94 @@ const asRef = id => db.collection('assets').doc(id);
 const asGrupos = () => db.collection('assets').doc('_sec').collection('items'); // secciones (mismas reglas que assets)
 const asEnSec = sec => (AS.lista || []).filter(c => ((AS.grupos || []).some(g => g.id === c.sec) ? c.sec : '') === sec);
 const asPeso = b => b < 1048576 ? Math.ceil(b / 1024) + ' KB' : (b / 1048576).toFixed(1) + ' MB';
-const asMedia = it => !AS.url[it.id] ? '<i class="asw"></i>' : it.tipo === 'video/mp4' ? `<video src="${AS.url[it.id]}" autoplay loop muted playsinline></video>` : `<img src="${AS.url[it.id]}" alt="">`;
+const asMedia = it => !AS.url[it.id] ? `<i class="asw" data-w="${it.id}"></i>` : it.tipo === 'video/mp4' ? `<video src="${AS.url[it.id]}" autoplay loop muted playsinline></video>` : `<img src="${AS.url[it.id]}" alt="" decoding="async">`;
 
-async function asArchivo(id, it) {
-  if (AS.url[it.id]) return;
-  const s = await asRef(id).collection('items').doc(it.id).collection('partes').get();
-  AS.url[it.id] = URL.createObjectURL(new Blob(s.docs.sort((a, b) => a.id - b.id).map(d => d.data().d.toUint8Array()), { type: it.tipo }));
+// ───────── velocidad: cargas en paralelo, caché en el dispositivo, sin redibujar de más ─────────
+AS.cargando = {}; AS.tipo = {};
+const asLS = (k, v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem(k) || 'null'); localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} return null; };
+const asCh = () => window.caches ? caches.open('as-blobs-v1').catch(() => null) : Promise.resolve(null);   // los archivos ya vistos quedan guardados: reabrir es instantáneo
+async function asPool(lista, n, fn) { // hace varias tareas a la vez (n) en vez de una por una
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, lista.length) }, async () => { while (i < lista.length) { const x = lista[i++]; try { await fn(x); } catch (_) {} } }));
 }
+function asArchivo(id, it) {
+  if (AS.url[it.id]) return Promise.resolve();
+  AS.tipo[it.id] = it.tipo;
+  return AS.cargando[it.id] ||= (async () => {       // si ya se está bajando, se espera ese mismo (no se baja dos veces)
+    try {
+      const ch = await asCh(); let blob = null;
+      const guardado = ch && await ch.match('/_as/' + it.id).catch(() => null);
+      if (guardado) blob = await guardado.blob();
+      if (!blob) {
+        const s = await asRef(id).collection('items').doc(it.id).collection('partes').get();
+        if (it.partes && s.size < it.partes) throw new Error('incompleto');
+        blob = new Blob(s.docs.sort((a, b) => a.id - b.id).map(d => d.data().d.toUint8Array()), { type: it.tipo });
+        if (ch) ch.put('/_as/' + it.id, new Response(blob, { headers: { 'content-type': it.tipo } })).catch(() => {});
+      }
+      AS.url[it.id] = URL.createObjectURL(blob);
+    } finally { delete AS.cargando[it.id]; }
+  })();
+}
+function asOlvida(itemId) { // un archivo borrado o reemplazado sale también del caché del dispositivo
+  if (AS.url[itemId]) { URL.revokeObjectURL(AS.url[itemId]); delete AS.url[itemId]; }
+  asCh().then(ch => ch && ch.delete('/_as/' + itemId)).catch(() => {});
+}
+// Cuando llega un archivo se cambia SOLO su hueco gris (no se redibuja toda la pantalla ni se reinician los demás videos)
+function asPatch(itemId) {
+  if (!asRoot || !AS.url[itemId]) return;
+  const hueco = `<i class="asw" data-w="${itemId}"></i>`, media = asMedia({ id: itemId, tipo: AS.tipo[itemId] });
+  const els = asRoot.querySelectorAll(`[data-w="${itemId}"]`);
+  if (!els.length) return;
+  els.forEach(el => { el.outerHTML = media; });
+  for (const el of [asRoot.children[0], asRoot.children[2]]) if (el && el._h) el._h = el._h.split(hueco).join(media);
+  asVis();
+}
+// Los videos fuera de pantalla se pausan (con muchos GIFs el teléfono se trababa)
+let asIo;
+function asVis() {
+  if (!asRoot || !('IntersectionObserver' in window)) return;
+  asIo ||= new IntersectionObserver(es => es.forEach(e => { const v = e.target; if (!v.isConnected) { asIo.unobserve(v); return; } if (e.isIntersecting) v.play().catch(() => {}); else v.pause(); }), { rootMargin: '150px' });
+  asRoot.querySelectorAll('video').forEach(v => { if (!v._io) { v._io = 1; asIo.observe(v); } });
+}
+
 async function asCarga() {
   try {
+    if (!AS.lista) { const c = asLS('as_lista'); if (c && c.l) { AS.grupos = c.g || []; AS.lista = c.l; asPinta(); } }   // muestra lo último que viste al instante
     const [s, g] = await Promise.all([db.collection('assets').get(), asGrupos().get()]);
+    const antes = new Map((AS.lista || []).map(c => [c.id, c.portada]));
     AS.grupos = g.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.creado - b.creado);
-    AS.lista = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id));
+    AS.lista = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.id.localeCompare(b.id)).map(c => ({ ...c, portada: antes.get(c.id) }));
     asPinta();
-    for (const c of AS.lista) { // portada de cada carpeta
+    await asPool(AS.lista, 6, async c => {   // portadas de varias carpetas a la vez
+      const vieja = c.portada;
+      if (vieja) asArchivo(c.id, vieja).then(() => asPatch(vieja.id)).catch(() => {});
       const p = await asRef(c.id).collection('items').limit(1).get();
-      if (p.empty) { c.portada = null; continue; }
-      c.portada = { id: p.docs[0].id, ...p.docs[0].data() };
-      await asArchivo(c.id, c.portada); asPinta();
-    }
+      if (p.empty) { if (c.portada) { c.portada = null; asPinta(); } return; }
+      const nueva = { id: p.docs[0].id, ...p.docs[0].data() };
+      if (vieja && vieja.id === nueva.id) { c.portada = nueva; return; }
+      c.portada = nueva; await asArchivo(c.id, nueva); asPinta();
+    });
+    asLS('as_lista', { g: AS.grupos, l: AS.lista });
   } catch (e) { AS.lista = AS.lista || []; toast(errMsg(e)); asPinta(); }
 }
 async function asAbre(id) {
-  if (AS.id !== id) { AS.id = id; AS.items = null; AS.max = 12; }
+  if (AS.id !== id) { AS.id = id; AS.items = asLS('as_it_' + id); AS.max = 12; if (AS.items) asMiniaturas(); }
   asPinta();
   try {
     const s = await asRef(id).collection('items').get();
     if (AS.id !== id) return;
     AS.items = s.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.creado - a.creado);
+    asLS('as_it_' + id, AS.items);
     asPinta(); asMiniaturas();
-  } catch (e) { AS.items = []; toast(errMsg(e)); asPinta(); }
+  } catch (e) { AS.items = AS.items || []; toast(errMsg(e)); asPinta(); }
 }
 async function asMiniaturas() {
-  const id = AS.id;
-  for (const it of (AS.items || []).slice(0, AS.max)) {
-    try { await asArchivo(id, it); } catch (_) { continue; }
+  const id = AS.id, falta = (AS.items || []).slice(0, AS.max).filter(it => !AS.url[it.id]);
+  await asPool(falta, 5, async it => {       // 5 miniaturas a la vez, cada una aparece apenas llega
     if (AS.id !== id) return;
-    asPinta();
-  }
+    await asArchivo(id, it);
+    if (AS.id === id) asPatch(it.id);
+  });
 }
 async function asSube(files) {
   const id = AS.id, buenos = [...files].filter(f => AS_OK.test(f.type) && f.size <= (f.type === 'image/gif' ? 5 * AS_MAX : AS_MAX));
@@ -187,7 +237,7 @@ async function asMejora() {
       lote.set(ref, { tipo: f.type, peso: f.size, partes, por: user.uid, creado: it.creado, hd: true });
       for (let i = 0; i < it.partes; i++) lote.delete(viejo.collection('partes').doc(String(i)));
       lote.delete(viejo);
-      await lote.commit(); hechos++;
+      await lote.commit(); asOlvida(it.id); hechos++;
     } catch (e) { error = errMsg(e); }
   }
   AS.hd = null;
@@ -315,6 +365,7 @@ function asPinta() {
   if (b && hoja._h !== b) { hoja._h = b; hoja.innerHTML = b; } // la hoja no se redibuja mientras escribes
   if (!b) hoja._h = null;
   hoja.className = 'assheet' + (b ? ' on' : '') + (AS.hoja === 'codigo' ? ' code' : '');
+  asVis();
 }
 function assetsView() {
   if (!owner) return `<section class="card"><p class="mu">Esta sección es solo para owners.</p></section>`;
@@ -363,7 +414,7 @@ MODS.push(async (a, t) => {
       const it = AS.items.find(x => x.id === t.dataset.id), ref = asRef(AS.id).collection('items').doc(it.id), lote = db.batch();
       for (let i = 0; i < it.partes; i++) lote.delete(ref.collection('partes').doc(String(i)));
       lote.delete(ref); lote.update(asRef(AS.id), { n: firebase.firestore.FieldValue.increment(-1) });
-      await lote.commit(); AS.hoja = null; asCarga(); asAbre(AS.id);
+      await lote.commit(); asOlvida(it.id); AS.hoja = null; asCarga(); asAbre(AS.id);
     }
     else if (a === 'asdrop') { await asRef(AS.id).delete(); AS.id = null; asCarga(); }
     asPinta();
