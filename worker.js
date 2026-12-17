@@ -625,7 +625,7 @@ const consulta = q => String(q)
   .replace(/\s+/g, " ").trim().slice(0, 200) || String(q).slice(0, 200);
 
 // ── Seguridad ──
-// Cabeceras que se agregan a TODA la página (no rompen el login, los juegos ni los anuncios).
+// Cabeceras que se agregan a TODA la página (no rompen el login ni los juegos).
 const SEGURIDAD = {
   "x-content-type-options": "nosniff",
   "x-frame-options": "SAMEORIGIN",
@@ -635,7 +635,7 @@ const SEGURIDAD = {
   "content-security-policy": "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"
 };
 // Límite de peticiones por IP (aguanta ráfagas y bots; es por servidor, así que es un freno básico).
-const LIMITES = { "/api/ia": [12, 60000], "/api/previa": [40, 60000] };
+const LIMITES = { "/api/ia": [12, 60000], "/api/previa": [40, 60000], "/api/premium": [40, 60000], "/api/bot": [240, 60000] };
 const visitas = new Map();
 function demasiado(request, ruta) {
   const [max, ventana] = LIMITES[ruta], ip = request.headers.get("cf-connecting-ip") || "x", k = ruta + "|" + ip, t = Date.now();
@@ -725,6 +725,137 @@ export async function apiAssets(url, env) {
   } catch (e) { console.error("assets:", e); return falla("no se pudo leer", 502); }
 }
 
+// ── Premium (misión de 15 días) y puente con el bot de WhatsApp ──────────────
+// Todo esto lo hace SOLO el worker (cuenta de servicio FIREBASE_SA), así el navegador no puede darse premium solo.
+// Colecciones nuevas (ponles "allow read, write: if false;" en las reglas de Firestore; el worker las salta):
+//   premium/{uid}    -> { hasta: ms, mision: JSON '{"inicio":ms,"base":{juego:min}}' o "" }
+//   botjid/{numero}  -> { uid }          número de WhatsApp -> cuenta de la página
+//   botlink/{uid}    -> { jid, t }       (ya existía: la página lo lee para saber si hay WhatsApp vinculado)
+// Rutas:
+//   GET  /api/premium             (sesión)  estado y reglas
+//   POST /api/premium/iniciar     (sesión)  empieza la misión (guarda cuánto llevabas jugado)
+//   POST /api/premium/reclamar    (sesión)  si la misión está completa, da PREMIUM.dias días
+//   GET  /api/bot/premium?key=&jid=   (API key mb_...)  ¿este número es premium?
+//   POST /api/bot/vincular?key=&jid=&code=  (API key)   consume el código que genera la página y vincula el número
+// Misma lista que los juegos con ext:1 de modulos/juegos.js (si agregas un patrocinador, agrégalo aquí también).
+const SPONSORS = ["egg", "gym", "obby", "tbworld", "pvz", "deadly", "geometry", "baby", "aquapark", "cutmaster", "robby"];
+// La misión (cámbiala aquí): total de minutos y juegos distintos (con mínimo de minutos en cada uno), siempre en juegos PATROCINADORES.
+const PREMIUM = { dias: 15, minutos: 90, juegos: 5, minPorJuego: 8 };
+
+const fsV = v => v == null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? { integerValue: String(Math.round(v)) } : { stringValue: String(v) };
+const fsL = f => "stringValue" in f ? f.stringValue : "integerValue" in f ? Number(f.integerValue) : "doubleValue" in f ? f.doubleValue : "booleanValue" in f ? f.booleanValue
+  : "timestampValue" in f ? Date.parse(f.timestampValue) : "mapValue" in f ? Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, v]) => [k, fsL(v)]))
+  : "arrayValue" in f ? (f.arrayValue.values || []).map(fsL) : null;
+const fsDoc = d => d && Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, fsL(v)]));
+async function fsReq(env, ruta, init = {}) {
+  return fetch(FS + ruta, { ...init, headers: { authorization: "Bearer " + await tokenSA(env), "content-type": "application/json" } });
+}
+async function fsGet(env, ruta) {
+  const r = await fsReq(env, ruta);
+  if (r.status === 404) return null;
+  if (!r.ok) throw new Error("firestore " + r.status);
+  return fsDoc(await r.json());
+}
+async function fsSet(env, ruta, o) {
+  const r = await fsReq(env, ruta, { method: "PATCH", body: JSON.stringify({ fields: Object.fromEntries(Object.entries(o).map(([k, v]) => [k, fsV(v)])) }) });
+  if (!r.ok) throw new Error("firestore " + r.status);
+}
+async function fsDel(env, ruta) {
+  const r = await fsReq(env, ruta, { method: "DELETE" });
+  if (!r.ok && r.status !== 404) throw new Error("firestore " + r.status);
+}
+
+// Cuánto llevas jugado en cada patrocinador (minutos) -> es la "línea de salida" de la misión
+const baseDe = st => Object.fromEntries(SPONSORS.map(k => [k, Number(st && st.pj && st.pj[k]) || 0]));
+export function progresoPremium(st, base) {
+  const pj = (st && st.pj) || {}, b = base || {};
+  let min = 0, juegos = 0;
+  for (const k of SPONSORS) {
+    const d = Math.max(0, (Number(pj[k]) || 0) - (Number(b[k]) || 0));
+    min += d; if (d >= PREMIUM.minPorJuego) juegos++;
+  }
+  return { min: Math.round(min * 10) / 10, juegos, ok: min >= PREMIUM.minutos && juegos >= PREMIUM.juegos };
+}
+
+export async function premiumApi(request, env, url, uidFn = uidDe) {
+  const site = request.headers.get("sec-fetch-site");
+  if (site && site !== "same-origin") return json({ ok: false }, 403);
+  const uid = await uidFn(request);
+  if (!uid) return json({ ok: false, e: "sesion" }, 401);
+  if (!env.FIREBASE_SA) return json({ ok: false, e: "config" }, 500);
+  const accion = url.pathname.slice("/api/premium".length).replace(/^\//, "");
+  const reglas = { ...PREMIUM, sponsors: SPONSORS };
+  try {
+    const doc = (await fsGet(env, "premium/" + uid)) || {}, ahora = Date.now(), hasta = Number(doc.hasta) || 0;
+    let mision = null; try { mision = doc.mision ? JSON.parse(doc.mision) : null; } catch (_) {}
+    if (request.method === "GET" && !accion) return json({ ok: true, ahora, hasta, mision, reglas });
+    if (request.method !== "POST") return json({ ok: false }, 405);
+    if (accion === "iniciar") {
+      if (hasta > ahora) return json({ ok: false, e: "activo", ahora, hasta, reglas });
+      if (!mision) {
+        const pf = await fsGet(env, "perfiles/" + uid);
+        mision = { inicio: ahora, base: baseDe(pf && pf.stats) };
+        await fsSet(env, "premium/" + uid, { hasta, mision: JSON.stringify(mision) });
+      }
+      return json({ ok: true, ahora, hasta, mision, reglas });
+    }
+    if (accion === "reclamar") {
+      if (!mision) return json({ ok: false, e: "sinmision" }, 400);
+      const pf = await fsGet(env, "perfiles/" + uid), pr = progresoPremium(pf && pf.stats, mision.base);
+      if (!pr.ok) return json({ ok: false, e: "incompleta", progreso: pr, reglas }, 400);
+      const nuevo = Math.max(hasta, ahora) + PREMIUM.dias * 86400000;
+      await fsSet(env, "premium/" + uid, { hasta: nuevo, mision: "", otorgado: ahora });
+      return json({ ok: true, ahora, hasta: nuevo, mision: null, reglas });
+    }
+    return json({ ok: false }, 404);
+  } catch (e) { console.error("premium:", e); return json({ ok: false, e: "servidor" }, 502); }
+}
+
+async function keyValida(env, key) {
+  if (!/^mb_[a-z0-9]{24}$/.test(key)) return false;
+  if (keysOk.get(key) > Date.now()) return true;
+  if (!await fsGet(env, "apikeys/" + key)) return false;
+  keysOk.set(key, Date.now() + 3600000);
+  return true;
+}
+const soloNum = x => String(x || "").replace(/\D/g, "");
+export async function botApi(request, env, url) {
+  const accion = url.pathname.slice("/api/bot/".length);
+  const falla = (error, status) => json({ ok: false, error }, status);
+  if (!env.FIREBASE_SA) return falla("falta el secreto FIREBASE_SA", 500);
+  try {
+    if (!await keyValida(env, url.searchParams.get("key") || "")) return falla("API key no válida", 401);
+    const num = soloNum(url.searchParams.get("jid"));
+    if (!/^\d{8,16}$/.test(num)) return falla("número no válido", 400);
+    if (accion === "premium" && request.method === "GET") {
+      const b = await fsGet(env, "botjid/" + num);
+      if (!b || !b.uid) return json({ ok: true, vinculado: false, premium: false, hasta: 0 });
+      const [l, p] = await Promise.all([fsGet(env, "botlink/" + b.uid), fsGet(env, "premium/" + b.uid)]);
+      if (!l || soloNum(l.jid) !== num) return json({ ok: true, vinculado: false, premium: false, hasta: 0 });   // la persona lo desvinculó desde la página
+      const hasta = Number(p && p.hasta) || 0;
+      return json({ ok: true, vinculado: true, premium: hasta > Date.now(), hasta });
+    }
+    if (accion === "vincular" && request.method === "POST") {
+      const code = (url.searchParams.get("code") || "").toUpperCase();
+      if (!/^[A-HJ-NP-Z2-9]{8}$/.test(code)) return falla("código no válido", 400);
+      const v = await fsGet(env, "vinculos/" + code);
+      if (!v || !v.uid || !(Number(v.exp) > Date.now())) return falla("El código no existe o ya venció. Genera otro en la página.", 404);
+      const uid = String(v.uid);
+      if (!/^[\w-]{1,128}$/.test(uid)) return falla("código dañado", 400);
+      // si ese número estaba ligado a otra cuenta, o esta cuenta a otro número, se limpia el vínculo viejo
+      const [antNum, antLink] = await Promise.all([fsGet(env, "botjid/" + num), fsGet(env, "botlink/" + uid)]);
+      if (antNum && antNum.uid && antNum.uid !== uid && /^[\w-]{1,128}$/.test(antNum.uid)) await fsDel(env, "botlink/" + antNum.uid);
+      const viejo = soloNum(antLink && antLink.jid);
+      if (viejo && viejo !== num) await fsDel(env, "botjid/" + viejo);
+      await fsSet(env, "botjid/" + num, { uid });
+      await fsSet(env, "botlink/" + uid, { jid: num, t: Date.now() });
+      await fsDel(env, "vinculos/" + code);
+      return json({ ok: true, nombre: v.nombre || "" });
+    }
+    return falla("ruta no válida", 404);
+  } catch (e) { console.error("bot:", e); return falla("no se pudo leer", 502); }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -733,6 +864,14 @@ export default {
       return fetch(new Request(destino, request), { redirect: "manual" });
     }
     if (/^\/api\/assets(\/|$)/.test(url.pathname) && request.method === "GET") return apiAssets(url, env);
+    if (url.pathname === "/api/premium" || url.pathname.startsWith("/api/premium/")) {
+      if (demasiado(request, "/api/premium")) return json({ ok: false, e: "rapido" }, 429);
+      return premiumApi(request, env, url);
+    }
+    if (url.pathname.startsWith("/api/bot/")) {
+      if (demasiado(request, "/api/bot")) return json({ ok: false, error: "Demasiadas peticiones" }, 429);
+      return botApi(request, env, url);
+    }
     const api = url.pathname === "/api/previa" && request.method === "GET" ? "/api/previa" : url.pathname === "/api/ia" && request.method === "POST" ? "/api/ia" : null;
     if (api) {
       if (demasiado(request, api)) return new Response(JSON.stringify({ error: "Demasiadas peticiones. Espera un momento." }), { status: 429, headers: { "content-type": "application/json; charset=utf-8", "retry-after": "30", "cache-control": "no-store" } });
