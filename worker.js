@@ -855,6 +855,24 @@ export async function botApi(request, env, url) {
       await fsDel(env, "vinculos/" + code);
       return json({ ok: true, nombre: v.nombre || "" });
     }
+    if (accion === "racha" && request.method === "POST") {
+      // el bot manda un resumen de la rachita de ese número; la página (y la burbuja de la app) lo leen en botracha/{uid}
+      const b = await fsGet(env, "botjid/" + num);
+      if (!b || !b.uid || !/^[\w-]{1,128}$/.test(b.uid)) return json({ ok: true, vinculado: false });
+      const l = await fsGet(env, "botlink/" + b.uid);
+      if (!l || soloNum(l.jid) !== num) return json({ ok: true, vinculado: false });
+      const d = await request.json().catch(() => ({}));
+      await fsSet(env, "botracha/" + b.uid, {
+        racha: Math.max(0, Math.min(9999, Math.floor(Number(d.racha) || 0))),
+        record: Math.max(0, Math.min(9999, Math.floor(Number(d.record) || 0))),
+        nombre: String(d.nombre || "").slice(0, 40),
+        etapa: String(d.etapa || "").slice(0, 20),
+        estado: ["viva", "revivible", "muerta"].includes(d.estado) ? d.estado : "viva",
+        hoyListo: !!d.hoyListo,
+        t: Date.now()
+      });
+      return json({ ok: true, vinculado: true });
+    }
     return falla("ruta no válida", 404);
   } catch (e) { console.error("bot:", e); return falla("no se pudo leer", 502); }
 }
