@@ -95,8 +95,16 @@ async function asMiniaturas() {
   });
 }
 async function asSube(files) {
-  const id = AS.id, buenos = [...files].filter(f => AS_OK.test(f.type) && f.size <= (f.type === 'image/gif' ? 5 * AS_MAX : AS_MAX));
-  if (buenos.length < files.length) toast('GIF hasta 20 MB; MP4 o imagen hasta 4 MB.');
+  const id = AS.id, lista = [...files], validos = lista.filter(f => AS_OK.test(f.type) && f.size <= (f.type === 'image/gif' ? 5 * AS_MAX : AS_MAX));
+  if (validos.length < lista.length) toast('GIF hasta 20 MB; MP4 o imagen hasta 4 MB.');
+  // Copia TODOS los archivos a la memoria de inmediato. En el acceso directo de Chrome (app instalada) el permiso para leer
+  // el archivo elegido se pierde si esperas (por ejemplo mientras se convierte el GIF anterior) y sale "The requested file could not be read".
+  const buenos = [], ilegibles = [];
+  await Promise.all(validos.map(f => f.arrayBuffer().then(
+    ab => buenos.push(new File([ab], f.name, { type: f.type, lastModified: f.lastModified })),
+    () => ilegibles.push(f.name))));
+  if (ilegibles.length) toast('No pude leer ' + ilegibles.join(', ') + '. Elígelo de nuevo desde Archivos o Galería (no desde Recientes ni la nube).');
+  if (!buenos.length) return;
   let n = 0, antes = 0, despues = 0;
   try {
     for (const original of buenos) {
@@ -373,7 +381,7 @@ function assetsView() {
   return '';
 }
 addEventListener('hashchange', () => { if (page() !== 'assets') { AS.hoja = null; AS.id = null; AS.sec = null; asHist = 0; } asPinta(); });
-document.addEventListener('change', e => { if (e.target.id === 'asfile' && e.target.files.length) asSube(e.target.files); });
+document.addEventListener('change', e => { if (e.target.id === 'asfile' && e.target.files.length) { const fs = [...e.target.files]; asSube(fs); e.target.value = ''; } });
 document.addEventListener('keydown', e => {
   if (e.key === 'Enter' && e.target.id === 'asid') document.querySelector('[data-a=asnew]').click();
   if (e.key === 'Escape' && AS.hoja) { AS.hoja = null; asPinta(); }
