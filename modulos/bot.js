@@ -42,15 +42,16 @@ document.addEventListener('input', e => {
 });
 
 // ---------- Vincular WhatsApp con la cuenta de la página ----------
-let waPerfil = null, waLink = null, waCode = null, waUn = [];
+let waPerfil = null, waLink = null, waCode = null, waUn = [], waRacha = null;
 function escuchaWA() {
   if (!db || !user || waUn.length) return;
   waUn.push(db.collection('botperfil').doc(user.uid).onSnapshot(s => { if (!s.exists && s.metadata.fromCache) return; waPerfil = s.exists ? s.data() : null; renderSoon(); }, () => {}));
+  waUn.push(db.collection('botracha').doc(user.uid).onSnapshot(s => { waRacha = s.exists ? s.data() : null; sincBurbuja(); renderSoon(); }, () => {}));
   waUn.push(db.collection('botlink').doc(user.uid).onSnapshot(s => { if (!s.exists && s.metadata.fromCache) return; waLink = s.exists; renderSoon(); }, () => {}));
   waUn.push(db.collection('perfiles').doc(user.uid).onSnapshot(s => { const d = s.exists ? s.data() : null; if (!perfil || !d) return; const m = d.codeMision || null, ch = (d.codeUlt || 0) !== (perfil.codeUlt || 0) || (m && m.id) !== (perfil.codeMision && perfil.codeMision.id); perfil.codeUsos = d.codeUsos || 0; perfil.codeUlt = d.codeUlt || 0; perfil.codeUltId = d.codeUltId || null; perfil.codeMision = m; if (ch) renderSoon(); }, () => {}));
 }
-function soltarWA() { waUn.forEach(f => f()); waUn = []; waPerfil = null; waLink = null; waCode = null; }
-function waCard() {
+function soltarWA() { waUn.forEach(f => f()); waUn = []; waPerfil = null; waLink = null; waCode = null; waRacha = null; sincBurbuja(); }
+function waCardBase() {
   if (waLink === null) return '';             // aún no sabemos si está vinculado (evita parpadeos al recargar)
   const hd = `<div class="ti sm">${ic('chat', 22)}<span>Mi WhatsApp</span></div>`;
   if (waLink) {
@@ -134,3 +135,32 @@ function codeMisionCard() {
   const ir = '<a class="btn sm" href="#juegos">Jugar ahora</a>';
   return `<section class="card ms"><div class="mt">${hd}<span class="mu">${m.n}</span></div>${intro}<p><b>${m.t}</b></p><div class="mt"><span class="mu">${Math.floor(prog)}/${m.meta} ${m.u}</span></div><div class="jbar"><div style="transform:scaleX(${prog / m.meta})"></div></div><div class="mr">${ok ? `<span class="ok">${ic('check', 14)} Misión completa</span><span class="mu">Escribe <b>.code tu_número</b> en el bot.</span>` : ir}</div></section>`;
 }
+
+
+// ---------- Burbuja de racha (solo dentro de la app Android) ----------
+// La app dibuja una burbuja flotante con tu rachita de MamboProyec, y SOLO mientras tengas WhatsApp o WhatsApp Business abierto.
+// La página decide qué mostrar: aquí se le pasa a la app (MamboApp) los datos de la rachita y se enciende o apaga la burbuja.
+const enApp = () => !!(window.MamboApp && typeof MamboApp.burbuja === 'function');
+function sincBurbuja() {
+  if (!enApp() || typeof MamboApp.racha !== 'function') return;
+  const r = waRacha;
+  try { MamboApp.racha(r ? Number(r.racha) || 0 : 0, r ? String(r.nombre || '') : '', r ? String(r.etapa || '') : '', !!(r && r.hoyListo), r ? String(r.estado || 'viva') : 'viva', !!r); } catch (_) {}
+}
+function burbujaCard() {
+  if (!enApp() || !waLink) return '';
+  let on = false; try { on = !!MamboApp.burbujaActiva(); } catch (_) {}
+  const r = waRacha;
+  const txt = r ? `${esc(r.nombre || 'Tu rachita')} · racha de <b>${Number(r.racha) || 0}</b>${r.hoyListo ? ' · hoy ya cuidaron 💗' : ' · falta cuidarla hoy'}` : 'Todavía no tienes rachita. En WhatsApp usa <b>.rinvitar @persona</b>.';
+  return `<section class="card wa"><div class="ti sm">${ic('bot', 22)}<span>Burbuja de racha</span></div><p class="mu">${txt}</p><p class="mu" style="margin-top:6px">Aparece solo cuando abres WhatsApp o WhatsApp Business. Toca la burbuja para volver a Mambo; mantenla pulsada para quitarla.</p><button class="btn sm${on ? ' sec' : ''}" style="margin-top:12px" data-a="burbu">${on ? 'Desactivar burbuja' : 'Activar burbuja'}</button></section>`;
+}
+function waCard() { return waCardBase() + burbujaCard(); }
+MODS.push(async (a, t) => {
+  if (a !== 'burbu') return false;
+  if (!enApp()) return true;
+  let on = false; try { on = !!MamboApp.burbujaActiva(); } catch (_) {}
+  try { MamboApp.burbuja(!on); } catch (e) { toast('No se pudo cambiar la burbuja'); }
+  sincBurbuja();
+  setTimeout(render, 400);   // la app puede abrir sus pantallas de permisos; al volver se refresca el botón
+  return true;
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden && enApp()) { sincBurbuja(); renderSoon(); } });
