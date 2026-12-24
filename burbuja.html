@@ -23,14 +23,21 @@
 const app = window.MamboBurbuja;
 const $ = id => document.getElementById(id);
 app && app.medida(72, 82); // tamaño en la pantalla (ancho, alto)
+// Si algo falta, la burbuja se ve igual y dice qué es (antes se quedaba invisible)
+function aviso(texto) {
+  $('dias').textContent = texto;
+  $('mascota').hidden = true; $('huevo').hidden = false;
+  app && app.listo(true);
+}
+aviso('…');
 firebase.initializeApp(C.firebase);
 let soltar;
 firebase.auth().onAuthStateChanged(u => {
   if (soltar) soltar();
-  if (!u) return app && app.listo(false);
+  if (!u) return aviso('entra');
   soltar = firebase.firestore().collection('botracha').doc(u.uid).onSnapshot(s => {
     const r = s.data();
-    if (!r) return app && app.listo(false);
+    if (!r) return aviso('sin racha');
     const icono = r.estado === 'muerta' ? '💤' : r.estado === 'revivible' ? '🩹' : '🔥';
     $('dias').textContent = icono + ' ' + (Number(r.racha) || 0);
     const color = r.estado === 'muerta' ? '#9aa0a6' : r.estado === 'revivible' ? '#ffc857' : r.hoyListo ? '#3ddc97' : '#ff8fb8';
@@ -39,7 +46,7 @@ firebase.auth().onAuthStateChanged(u => {
     $('mascota').hidden = !r.dibujo;
     $('huevo').hidden = !!r.dibujo;
     app && app.listo(true);
-  }, () => app && app.listo(false));
+  }, () => aviso('error'));
 });
 </script>
 </body>
