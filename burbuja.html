@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  /* Aquí se cambia el aspecto de la burbuja: no hace falta un APK nuevo */
+  html,body{margin:0;width:100%;height:100%;overflow:hidden;background:transparent;font-family:system-ui,sans-serif;user-select:none}
+  #cuadro{position:absolute;left:5px;right:5px;bottom:8px;height:54%;background:#1b1530;border:2px solid #ff8fb8;border-radius:16px}
+  #mascota{position:absolute;left:0;bottom:13px;width:100%;height:calc(100% - 13px);object-fit:contain;object-position:bottom;animation:asoma 2.6s ease-in-out infinite}
+  #huevo{position:absolute;left:0;right:0;bottom:18px;text-align:center;font-size:36px}
+  #dias{position:absolute;left:50%;bottom:0;transform:translateX(-50%);padding:1px 7px;border-radius:9px;background:#1b1530;border:2px solid #ff8fb8;color:#fff;font-size:11px;font-weight:800;white-space:nowrap}
+  @keyframes asoma{50%{transform:translateY(-3px)}}
+</style>
+</head>
+<body>
+<div id="cuadro"></div><img id="mascota" alt="" hidden><div id="huevo">🐣</div><div id="dias"></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const app = window.MamboBurbuja;
+const $ = id => document.getElementById(id);
+app && app.medida(72, 82); // tamaño en la pantalla (ancho, alto)
+firebase.initializeApp(C.firebase);
+let soltar;
+firebase.auth().onAuthStateChanged(u => {
+  if (soltar) soltar();
+  if (!u) return app && app.listo(false);
+  soltar = firebase.firestore().collection('botracha').doc(u.uid).onSnapshot(s => {
+    const r = s.data();
+    if (!r) return app && app.listo(false);
+    const icono = r.estado === 'muerta' ? '💤' : r.estado === 'revivible' ? '🩹' : '🔥';
+    $('dias').textContent = icono + ' ' + (Number(r.racha) || 0);
+    const color = r.estado === 'muerta' ? '#9aa0a6' : r.estado === 'revivible' ? '#ffc857' : r.hoyListo ? '#3ddc97' : '#ff8fb8';
+    $('cuadro').style.borderColor = $('dias').style.borderColor = color;
+    if (r.dibujo) $('mascota').src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(r.dibujo);
+    $('mascota').hidden = !r.dibujo;
+    $('huevo').hidden = !!r.dibujo;
+    app && app.listo(true);
+  }, () => app && app.listo(false));
+});
+</script>
+</body>
+</html>
