@@ -253,6 +253,36 @@ async function asMejora() {
   asCarga(); if (AS.id === id) asAbre(id);
 }
 
+// Pasa un solo GIF/foto a otra carpeta. Todo va en un lote: o se mueve completo o no cambia nada
+async function asLlevar(itemId, destino) {
+  const origen = AS.id, it = (AS.items || []).find(x => x.id === itemId);
+  if (!it || destino === origen || AS.moviendo) return;
+  AS.moviendo = true; toast('Moviendo…');
+  try {
+    const viejo = asRef(origen).collection('items').doc(itemId), nuevo = asRef(destino).collection('items').doc(itemId);
+    const s = await viejo.collection('partes').get();
+    if (s.size < it.partes) throw new Error('El archivo está incompleto, no se movió');
+    const { id, ...datos } = it, lote = db.batch(), mas = n => firebase.firestore.FieldValue.increment(n);
+    s.docs.forEach(d => { lote.set(nuevo.collection('partes').doc(d.id), d.data()); lote.delete(d.ref); });
+    lote.set(nuevo, { ...datos, por: user.uid });
+    lote.delete(viejo);
+    lote.update(asRef(origen), { n: mas(-1) });
+    lote.update(asRef(destino), { n: mas(1) });
+    await lote.commit();
+    AS.hoja = null;
+    AS.items = AS.items.filter(x => x.id !== itemId); asLS('as_it_' + origen, AS.items);
+    toast('Movido a ' + asNom(asDe(destino)));
+    asCarga(); if (AS.id === origen) asAbre(origen);
+  } finally { AS.moviendo = false; }
+}
+function asDestinos() {
+  const gs = [...(AS.grupos || []), { id: '', nombre: 'Sin sección' }];
+  return gs.map(g => {
+    const cs = asEnSec(g.id).filter(c => c.id !== AS.id);
+    return cs.length ? `<p>${esc(g.nombre)}</p>${cs.map(c => `<button class="asbtn full" data-a="asllevar" data-id="${esc(c.id)}">${esc(asNom(c))}</button>`).join('')}` : '';
+  }).join('') || '<p>No hay otra carpeta. Crea una primero.</p>';
+}
+
 // ───────── guía de la API (la ve cualquiera) ─────────
 const asLink = id => `${location.origin}/api/assets/${id}?key=${AS.key || 'TU_API_KEY'}`;
 const asAzar = n => [...crypto.getRandomValues(new Uint8Array(n))].map(x => 'abcdefghjkmnpqrstuvwxyz23456789'[x % 31]).join('');
@@ -335,9 +365,10 @@ function asHoja() {
   const h = AS.hoja, id = AS.id || 'keke';
   if (h === 'nueva') { const q = AS.sec == null ? 'sección' : 'carpeta'; return `${asX('ascierra')}<h2>Nueva ${q}</h2><div class="asn"><input id="asid" maxlength="24" placeholder="Nombre, ej: Keke" autocomplete="off" enterkeyhint="done" aria-label="Nombre"></div><button class="asbtn full" data-a="asnew">Crear ${q}</button>`; }
   if (h === 'mover') return `${asX('ascierra')}<h2>Mover a</h2>${(AS.grupos || []).map(g => `<button class="asbtn full" data-a="asponer" data-id="${esc(g.id)}">${esc(g.nombre)}</button>`).join('') || '<p>Primero crea una sección.</p>'}`;
+  if (h === 'destino') return `${asX('ascierra')}<h2>Cambiar a carpeta</h2>${asDestinos()}`;
   if (h === 'ayuda') return `${asX('ascierra')}${apiGuia()}`;
   const it = h && AS.items && AS.items.find(x => x.id === h);
-  return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
+  return it ? `${asX('ascierra')}<div class="asbig">${asMedia(it)}</div><p>${asPeso(it.peso)}</p><button class="asbtn full" data-a="ascambia" data-id="${it.id}">Cambiar carpeta</button><button class="asbtn full red" data-a="asdel" data-id="${it.id}">Borrar</button>` : '';
 }
 // Cada capa abierta (carpeta, panel) suma un paso al historial para que "atrás" solo cierre esa capa
 let asHist = 0, asIgnora = false;
@@ -416,6 +447,8 @@ MODS.push(async (a, t) => {
       if (!t.dataset.seguro) { t.dataset.seguro = 1; t.textContent = 'Reemplaza los originales. Toca otra vez'; return true; }
       asMejora();
     }
+    else if (a === 'ascambia') { AS.mueve = t.dataset.id; AS.hoja = 'destino'; }
+    else if (a === 'asllevar') await asLlevar(AS.mueve, t.dataset.id);
     else if (a === 'asmore') { AS.max += 12; asMiniaturas(); }
     else if (a === 'asdel') {
       if (!t.dataset.seguro) { t.dataset.seguro = 1; t.textContent = 'Toca otra vez para borrar'; return true; }
