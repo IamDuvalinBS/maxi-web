@@ -141,7 +141,22 @@ function codeMisionCard() {
 // La app dibuja una burbuja flotante con tu rachita de MamboProyec, y SOLO mientras tengas WhatsApp o WhatsApp Business abierto.
 // La página decide qué mostrar: aquí se le pasa a la app (MamboApp) los datos de la rachita y se enciende o apaga la burbuja.
 const enApp = () => !!(window.MamboApp && typeof MamboApp.burbuja === 'function');
+let llaveDe = null;
+// Le da a la app una llave para leer tu rachita ella sola, aunque Mambo esté cerrado
+async function darLlave() {
+  if (!enApp() || typeof MamboApp.llave !== 'function') return;
+  const u = user;
+  if (!u && llaveDe) { llaveDe = null; MamboApp.llave('', ''); }   // cerraste sesión: la burbuja se olvida de la cuenta
+  if (!u || llaveDe === u.uid) return;
+  llaveDe = u.uid;
+  try {
+    const r = await (await fetch('/api/burbuja/llave', { method: 'POST', headers: { authorization: 'Bearer ' + await u.getIdToken() } })).json();
+    if (!r.ok) throw new Error(r.error);
+    MamboApp.llave(r.u, r.k);
+  } catch (_) { llaveDe = null; }
+}
 function sincBurbuja() {
+  darLlave();
   if (!enApp() || typeof MamboApp.racha !== 'function') return;
   const r = waRacha;
   try { MamboApp.racha(r ? Number(r.racha) || 0 : 0, r ? String(r.nombre || '') : '', r ? String(r.etapa || '') : '', !!(r && r.hoyListo), r ? String(r.estado || 'viva') : 'viva', !!r); } catch (_) {}
