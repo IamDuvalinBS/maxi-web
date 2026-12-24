@@ -635,7 +635,7 @@ const SEGURIDAD = {
   "content-security-policy": "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'; upgrade-insecure-requests"
 };
 // Límite de peticiones por IP (aguanta ráfagas y bots; es por servidor, así que es un freno básico).
-const LIMITES = { "/api/ia": [12, 60000], "/api/previa": [40, 60000], "/api/premium": [40, 60000], "/api/bot": [240, 60000] };
+const LIMITES = { "/api/ia": [12, 60000], "/api/previa": [40, 60000], "/api/premium": [40, 60000], "/api/bot": [240, 60000], "/api/burbuja": [120, 60000] };
 const visitas = new Map();
 function demasiado(request, ruta) {
   const [max, ventana] = LIMITES[ruta], ip = request.headers.get("cf-connecting-ip") || "x", k = ruta + "|" + ip, t = Date.now();
@@ -819,6 +819,27 @@ async function keyValida(env, key) {
   return true;
 }
 const soloNum = x => String(x || "").replace(/\D/g, "");
+// Burbuja de la app Android: la página (con sesión) pide una llave y la app la usa para leer SOLO la rachita de esa cuenta
+async function firmaBurbuja(env, uid) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.FIREBASE_SA), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const f = await crypto.subtle.sign("HMAC", k, new TextEncoder().encode("burbuja:" + uid));
+  return [...new Uint8Array(f)].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 40);
+}
+export async function burbujaApi(request, env, url) {
+  const falla = (error, status) => json({ ok: false, error }, status);
+  if (!env.FIREBASE_SA) return falla("falta el secreto FIREBASE_SA", 500);
+  try {
+    if (url.pathname === "/api/burbuja/llave" && request.method === "POST") {
+      const uid = await uidDe(request);
+      if (!uid) return falla("sesión no válida", 401);
+      return json({ ok: true, u: uid, k: await firmaBurbuja(env, uid) });
+    }
+    const u = url.searchParams.get("u") || "";
+    if (url.pathname !== "/api/burbuja" || !/^[\w-]{1,128}$/.test(u) || url.searchParams.get("k") !== await firmaBurbuja(env, u)) return falla("llave no válida", 403);
+    return json({ ok: true, r: await fsGet(env, "botracha/" + u) });
+  } catch (e) { console.error("burbuja:", e); return falla("no se pudo leer", 502); }
+}
+
 export async function botApi(request, env, url) {
   const accion = url.pathname.slice("/api/bot/".length);
   const falla = (error, status) => json({ ok: false, error }, status);
@@ -926,6 +947,10 @@ export default {
     if (url.pathname === "/api/premium" || url.pathname.startsWith("/api/premium/")) {
       if (demasiado(request, "/api/premium")) return json({ ok: false, e: "rapido" }, 429);
       return premiumApi(request, env, url);
+    }
+    if (url.pathname === "/api/burbuja" || url.pathname === "/api/burbuja/llave") {
+      if (demasiado(request, "/api/burbuja")) return json({ ok: false, error: "Demasiadas peticiones" }, 429);
+      return burbujaApi(request, env, url);
     }
     if (url.pathname.startsWith("/api/bot/")) {
       if (demasiado(request, "/api/bot")) return json({ ok: false, error: "Demasiadas peticiones" }, 429);
