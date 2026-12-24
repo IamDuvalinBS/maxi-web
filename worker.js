@@ -890,6 +890,7 @@ export async function botApi(request, env, url) {
         etapa: String(d.etapa || "").slice(0, 20),
         estado: ["viva", "revivible", "muerta"].includes(d.estado) ? d.estado : "viva",
         hoyListo: !!d.hoyListo,
+        usuarios: String(d.usuarios || "").slice(0, 90),
         dibujo: typeof d.dibujo === "string" && d.dibujo.startsWith("<svg") && d.dibujo.length < 100000 ? d.dibujo : "",
         t: Date.now()
       });
