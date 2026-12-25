@@ -728,19 +728,25 @@ export async function apiAssets(url, env) {
 // ── Premium (misión de 15 días) y puente con el bot de WhatsApp ──────────────
 // Todo esto lo hace SOLO el worker (cuenta de servicio FIREBASE_SA), así el navegador no puede darse premium solo.
 // Colecciones nuevas (ponles "allow read, write: if false;" en las reglas de Firestore; el worker las salta):
-//   premium/{uid}    -> { hasta: ms, mision: JSON '{"inicio":ms,"base":{juego:min}}' o "" }
+//   premium/{uid}    -> { hasta: ms (Mambo), hastaKeke: ms (KekeBot), mision: JSON '{"bot":"mambo"|"keke","inicio":ms,"base":{juego:min},"sellos":n,"dia":"AAAA-MM-DD"}' o "" }
+//                       Hay UN solo campo de misión: por eso nunca se pueden avanzar las dos a la vez.
 //   botjid/{numero}  -> { uid }          número de WhatsApp -> cuenta de la página
 //   botlink/{uid}    -> { jid, t }       (ya existía: la página lo lee para saber si hay WhatsApp vinculado)
 // Rutas:
 //   GET  /api/premium             (sesión)  estado y reglas
-//   POST /api/premium/iniciar     (sesión)  empieza la misión (guarda cuánto llevabas jugado)
-//   POST /api/premium/reclamar    (sesión)  si la misión está completa, da PREMIUM.dias días
-//   GET  /api/bot/premium?key=&jid=   (API key mb_...)  ¿este número es premium?
+//   POST /api/premium/iniciar?bot=mambo|keke  (sesión)  empieza esa misión (guarda cuánto llevabas jugado)
+//   POST /api/premium/reclamar    (sesión)  Mambo: si la misión está completa, da PREMIUM.dias días
+//   POST /api/premium/sello       (sesión)  KekeBot: pone el sello de hoy; con el último da PREMIUM_KEKE.dias días
+//   POST /api/premium/cancelar    (sesión)  abandona la misión en curso (se pierde el avance)
+//   GET  /api/bot/premium?key=&jid=[&bot=keke]   (API key mb_...)  ¿este número es premium?
 //   POST /api/bot/vincular?key=&jid=&code=  (API key)   consume el código que genera la página y vincula el número
 // Misma lista que los juegos con ext:1 de modulos/juegos.js (si agregas un patrocinador, agrégalo aquí también).
 const SPONSORS = ["egg", "gym", "obby", "tbworld", "pvz", "deadly", "geometry", "baby", "aquapark", "cutmaster", "robby"];
 // La misión (cámbiala aquí): total de minutos y juegos distintos (con mínimo de minutos en cada uno), siempre en juegos PATROCINADORES.
 const PREMIUM = { dias: 15, minutos: 90, juegos: 5, minPorJuego: 8 };
+// KekeBot: un sello por día (hora de México) al juntar `minutos` en patrocinadores; con `sellos` sellos se activa.
+const PREMIUM_KEKE = { dias: 10, sellos: 3, minutos: 20 };
+const diaMX = ms => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(ms);
 
 const fsV = v => v == null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? { integerValue: String(Math.round(v)) } : { stringValue: String(v) };
 const fsL = f => "stringValue" in f ? f.stringValue : "integerValue" in f ? Number(f.integerValue) : "doubleValue" in f ? f.doubleValue : "booleanValue" in f ? f.booleanValue
@@ -786,26 +792,48 @@ export async function premiumApi(request, env, url, uidFn = uidDe) {
   const accion = url.pathname.slice("/api/premium".length).replace(/^\//, "");
   const reglas = { ...PREMIUM, sponsors: SPONSORS };
   try {
-    const doc = (await fsGet(env, "premium/" + uid)) || {}, ahora = Date.now(), hasta = Number(doc.hasta) || 0;
+    const doc = (await fsGet(env, "premium/" + uid)) || {}, ahora = Date.now();
+    let hasta = Number(doc.hasta) || 0, hastaKeke = Number(doc.hastaKeke) || 0, otorgado = Number(doc.otorgado) || 0;
     let mision = null; try { mision = doc.mision ? JSON.parse(doc.mision) : null; } catch (_) {}
-    if (request.method === "GET" && !accion) return json({ ok: true, ahora, hasta, mision, reglas });
+    if (mision && !mision.bot) mision.bot = "mambo";   // misiones empezadas antes de que existiera la de KekeBot
+    const estado = () => ({ ahora, hoy: diaMX(ahora), hasta, hastaKeke, mision, reglas, reglasKeke: PREMIUM_KEKE });
+    // fsSet reemplaza el documento entero: hay que mandar siempre todos los campos
+    const guarda = () => fsSet(env, "premium/" + uid, { hasta, hastaKeke, otorgado, mision: mision ? JSON.stringify(mision) : "" });
+    const responde = (e, status = 200) => json(e ? { ok: false, e, ...estado() } : { ok: true, ...estado() }, status);
+    const stats = async () => ((await fsGet(env, "perfiles/" + uid)) || {}).stats;
+
+    if (request.method === "GET" && !accion) return responde();
     if (request.method !== "POST") return json({ ok: false }, 405);
     if (accion === "iniciar") {
-      if (hasta > ahora) return json({ ok: false, e: "activo", ahora, hasta, reglas });
-      if (!mision) {
-        const pf = await fsGet(env, "perfiles/" + uid);
-        mision = { inicio: ahora, base: baseDe(pf && pf.stats) };
-        await fsSet(env, "premium/" + uid, { hasta, mision: JSON.stringify(mision) });
-      }
-      return json({ ok: true, ahora, hasta, mision, reglas });
+      const bot = url.searchParams.get("bot") === "keke" ? "keke" : "mambo";
+      if ((bot === "keke" ? hastaKeke : hasta) > ahora) return responde("activo");
+      if (mision) return mision.bot === bot ? responde() : responde("ocupado");
+      mision = { bot, inicio: ahora, base: baseDe(await stats()), ...(bot === "keke" ? { sellos: 0, dia: "" } : {}) };
+      await guarda();
+      return responde();
+    }
+    if (accion === "cancelar") {
+      if (mision) { mision = null; await guarda(); }
+      return responde();
     }
     if (accion === "reclamar") {
-      if (!mision) return json({ ok: false, e: "sinmision" }, 400);
-      const pf = await fsGet(env, "perfiles/" + uid), pr = progresoPremium(pf && pf.stats, mision.base);
-      if (!pr.ok) return json({ ok: false, e: "incompleta", progreso: pr, reglas }, 400);
-      const nuevo = Math.max(hasta, ahora) + PREMIUM.dias * 86400000;
-      await fsSet(env, "premium/" + uid, { hasta: nuevo, mision: "", otorgado: ahora });
-      return json({ ok: true, ahora, hasta: nuevo, mision: null, reglas });
+      if (!mision || mision.bot !== "mambo") return responde("sinmision", 400);
+      if (!progresoPremium(await stats(), mision.base).ok) return responde("incompleta", 400);
+      hasta = Math.max(hasta, ahora) + PREMIUM.dias * 86400000; otorgado = ahora; mision = null;
+      await guarda();
+      return responde();
+    }
+    if (accion === "sello") {
+      if (!mision || mision.bot !== "keke") return responde("sinmision", 400);
+      if (mision.dia === diaMX(ahora)) return responde("hoyya", 400);
+      const st = await stats();
+      if (progresoPremium(st, mision.base).min < PREMIUM_KEKE.minutos) return responde("faltanmin", 400);
+      mision.sellos = (Number(mision.sellos) || 0) + 1;
+      mision.dia = diaMX(ahora);
+      mision.base = baseDe(st);                       // el siguiente sello empieza de cero
+      if (mision.sellos >= PREMIUM_KEKE.sellos) { hastaKeke = Math.max(hastaKeke, ahora) + PREMIUM_KEKE.dias * 86400000; otorgado = ahora; mision = null; }
+      await guarda();
+      return responde();
     }
     return json({ ok: false }, 404);
   } catch (e) { console.error("premium:", e); return json({ ok: false, e: "servidor" }, 502); }
@@ -877,12 +905,14 @@ export async function botApi(request, env, url) {
     const num = soloNum(url.searchParams.get("jid"));
     if (!/^\d{8,16}$/.test(num)) return falla("número no válido", 400);
     if (accion === "premium" && request.method === "GET") {
+      const bot = url.searchParams.get("bot") === "keke" ? "keke" : "mambo";   // cada bot tiene su propio premium
+      const nada = { ok: true, bot, vinculado: false, premium: false, hasta: 0 };
       const b = await fsGet(env, "botjid/" + num);
-      if (!b || !b.uid) return json({ ok: true, vinculado: false, premium: false, hasta: 0 });
+      if (!b || !b.uid) return json(nada);
       const [l, p] = await Promise.all([fsGet(env, "botlink/" + b.uid), fsGet(env, "premium/" + b.uid)]);
-      if (!l || soloNum(l.jid) !== num) return json({ ok: true, vinculado: false, premium: false, hasta: 0 });   // la persona lo desvinculó desde la página
-      const hasta = Number(p && p.hasta) || 0;
-      return json({ ok: true, vinculado: true, premium: hasta > Date.now(), hasta });
+      if (!l || soloNum(l.jid) !== num) return json(nada);   // la persona lo desvinculó desde la página
+      const hasta = Number(p && (bot === "keke" ? p.hastaKeke : p.hasta)) || 0;
+      return json({ ok: true, bot, vinculado: true, premium: hasta > Date.now(), hasta });
     }
     if (accion === "vincular" && request.method === "POST") {
       const code = (url.searchParams.get("code") || "").toUpperCase();
