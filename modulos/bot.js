@@ -121,7 +121,7 @@ function codeAsigna() {          // elige una misión al azar distinta a la últ
 }
 function codeMisionCard() {
   if (!user || !perfil) return '';
-  const hd = `<b>${ic('bot', 18)} Misión · Desbloquea .code</b>`, intro = `<p class="mu">Completa la misión con juegos PATROCINADORES para pedir un código de vinculación (<b>.code</b>) en el bot. Cada código gasta la misión y hay 1 día de espera antes de la siguiente (siempre distinta).</p>`;
+  const hd = `<b>${ic('bot', 18)} Misión · Desbloquea .code</b>`, intro = `<p class="mu">Complétala para pedir tu <b>.code</b>. Luego esperas 1 día.</p>`;
   if (owner) return `<section class="card ms"><div class="mt">${hd}</div>${intro}<div class="mr"><span class="ok">${ic('crown', 14)} Owner: puedes pedir .code sin misión</span></div></section>`;
   if (!waLink) return `<section class="card ms"><div class="mt">${hd}</div>${intro}<div class="mr"><span class="mu">${waLink === null ? 'Cargando…' : 'Vincula tu WhatsApp para que el bot reconozca tu progreso.'}</span>${waLink === null ? '' : '<a class="btn sec sm" href="#perfil">Vincular</a>'}</div></section>`;
   const resta = (perfil.codeUlt || 0) + CODE_CD - Date.now();

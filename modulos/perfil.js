@@ -63,11 +63,18 @@ function jugadaFin() {
 window.addEventListener('pagehide', () => { if (TJ) { acumula(); gStats(); } });
 
 // ---- Pantallas ----
+const misAbierta = {};   // recuerda cuáles abriste aunque la pantalla se vuelva a dibujar
+document.addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.mis; if (id) misAbierta[id] = e.target.open; }, true);
 function misionesView() {
   const s = stats(), rc = perfil.rec || {};
-  return `<section class="card"><div class="ti">${ic('target', 24)}<span>Misiones</span></div><p class="mu">Juega a los <b>patrocinadores</b> y gana cosméticos permanentes.</p></section>` + (typeof premiumCard === 'function' ? premiumCard() : '') + MIS.map(m => {
+  return `<section class="card"><div class="ti">${ic('target', 24)}<span>Misiones</span></div><p class="mu">Juega y gana premios.</p></section>` + (typeof premiumCard === 'function' ? premiumCard() : '') + MIS.map(m => {
     const p = owner ? m.meta : Math.floor(m.f(s)), ok = p >= m.meta;
-    return `<section class="card ms"><div class="mt"><b>${m.t}</b><span class="mu">${Math.min(p, m.meta)}/${m.meta} ${m.u}</span></div><p class="mu">${m.d}</p><div class="jbar"><div style="transform:scaleX(${Math.min(1, p / m.meta)})"></div></div><div class="mr"><span class="gi">${ic('gift', 18)}</span>${cosPrev(m.rec)}<span>${esc(COS[m.rec].n)}</span>${owner ? `<span class="ok">${ic('crown', 14)} Desbloqueada (owner)</span>` : rc[m.id] ? `<span class="ok">${ic('check', 14)} Reclamada</span>` : ok ? `<button class="btn" data-a="reclamar" data-id="${m.id}">Reclamar</button>` : ''}</div></section>`;
+    const premio = owner ? `<span class="ok">${ic('crown', 14)} Desbloqueada</span>` : rc[m.id] ? `<span class="ok">${ic('check', 14)} Reclamada</span>` : ok ? `<button class="btn" data-a="reclamar" data-id="${m.id}">Reclamar</button>` : '';
+    const n = `<span class="mu">${Math.min(p, m.meta)}/${m.meta} ${m.u}</span>`;
+    const cuerpo = `<p class="mu">${m.d}</p><div class="jbar"><div style="transform:scaleX(${Math.min(1, p / m.meta)})"></div></div><div class="mr"><span class="gi">${ic('gift', 18)}</span>${cosPrev(m.rec)}<span>${esc(COS[m.rec].n)}</span>${premio}</div>`;
+    if (COS[m.rec].t !== 'portada') return `<section class="card ms"><div class="mt"><b>${m.t}</b>${n}</div>${cuerpo}</section>`;
+    const listo = ok && !owner && !rc[m.id];
+    return `<details class="card ms mban" data-mis="${m.id}"${(misAbierta[m.id] ?? listo) ? ' open' : ''}><summary><span><b>${m.t}</b><br>${listo ? '<span class="ok">Premio listo</span>' : n}</span><span class="flecha"></span></summary><div class="banprev" style="background:${COS[m.rec].c}"></div>${cuerpo}</details>`;
   }).join('');
 }
 function perfilView() {
