@@ -736,16 +736,16 @@ export async function apiAssets(url, env) {
 //   GET  /api/premium             (sesión)  estado y reglas
 //   POST /api/premium/iniciar?bot=mambo|keke  (sesión)  empieza esa misión (guarda cuánto llevabas jugado)
 //   POST /api/premium/reclamar    (sesión)  Mambo: si la misión está completa, da PREMIUM.dias días
-//   POST /api/premium/sello       (sesión)  KekeBot: pone el sello de hoy; con el último da PREMIUM_KEKE.dias días
-//   POST /api/premium/cancelar    (sesión)  abandona la misión en curso (se pierde el avance)
+//   POST /api/premium/sello       (sesión)  KekeBot: si juntó los minutos, da PREMIUM_KEKE.dias días
+//   POST /api/premium/cancelar    (sesión)  pausa la misión en curso (el avance se guarda)
 //   GET  /api/bot/premium?key=&jid=[&bot=keke]   (API key mb_...)  ¿este número es premium?
 //   POST /api/bot/vincular?key=&jid=&code=  (API key)   consume el código que genera la página y vincula el número
 // Misma lista que los juegos con ext:1 de modulos/juegos.js (si agregas un patrocinador, agrégalo aquí también).
 const SPONSORS = ["egg", "gym", "obby", "tbworld", "pvz", "deadly", "geometry", "baby", "aquapark", "cutmaster", "robby"];
 // La misión (cámbiala aquí): total de minutos y juegos distintos (con mínimo de minutos en cada uno), siempre en juegos PATROCINADORES.
 const PREMIUM = { dias: 15, minutos: 90, juegos: 5, minPorJuego: 8 };
-// KekeBot: un sello por día (hora de México) al juntar `minutos` en patrocinadores; con `sellos` sellos se activa.
-const PREMIUM_KEKE = { dias: 10, sellos: 3, minutos: 20 };
+// KekeBot: juntar `minutos` en total en patrocinadores, en un día o en varios.
+const PREMIUM_KEKE = { dias: 10, minutos: 60 };
 const diaMX = ms => new Intl.DateTimeFormat("en-CA", { timeZone: "America/Mexico_City" }).format(ms);
 
 const fsV = v => v == null ? { nullValue: null } : typeof v === "boolean" ? { booleanValue: v } : typeof v === "number" ? { integerValue: String(Math.round(v)) } : { stringValue: String(v) };
@@ -795,10 +795,11 @@ export async function premiumApi(request, env, url, uidFn = uidDe) {
     const doc = (await fsGet(env, "premium/" + uid)) || {}, ahora = Date.now();
     let hasta = Number(doc.hasta) || 0, hastaKeke = Number(doc.hastaKeke) || 0, otorgado = Number(doc.otorgado) || 0;
     let mision = null; try { mision = doc.mision ? JSON.parse(doc.mision) : null; } catch (_) {}
+    let pausa = {}; try { pausa = doc.pausa ? JSON.parse(doc.pausa) : {}; } catch (_) {}   // avance guardado de misiones pausadas
     if (mision && !mision.bot) mision.bot = "mambo";   // misiones empezadas antes de que existiera la de KekeBot
-    const estado = () => ({ ahora, hoy: diaMX(ahora), hasta, hastaKeke, mision, reglas, reglasKeke: PREMIUM_KEKE });
+    const estado = () => ({ ahora, hoy: diaMX(ahora), hasta, hastaKeke, mision, reglas, reglasKeke: PREMIUM_KEKE, pausa });
     // fsSet reemplaza el documento entero: hay que mandar siempre todos los campos
-    const guarda = () => fsSet(env, "premium/" + uid, { hasta, hastaKeke, otorgado, mision: mision ? JSON.stringify(mision) : "" });
+    const guarda = () => fsSet(env, "premium/" + uid, { hasta, hastaKeke, otorgado, mision: mision ? JSON.stringify(mision) : "", pausa: JSON.stringify(pausa) });
     const responde = (e, status = 200) => json(e ? { ok: false, e, ...estado() } : { ok: true, ...estado() }, status);
     const stats = async () => ((await fsGet(env, "perfiles/" + uid)) || {}).stats;
 
@@ -808,12 +809,20 @@ export async function premiumApi(request, env, url, uidFn = uidDe) {
       const bot = url.searchParams.get("bot") === "keke" ? "keke" : "mambo";
       if ((bot === "keke" ? hastaKeke : hasta) > ahora) return responde("activo");
       if (mision) return mision.bot === bot ? responde() : responde("ocupado");
-      mision = { bot, inicio: ahora, base: baseDe(await stats()), ...(bot === "keke" ? { sellos: 0, dia: "" } : {}) };
+      const st = await stats(), prev = pausa[bot] || {}, base = baseDe(st);
+      for (const k of SPONSORS) base[k] -= Number(prev.avance && prev.avance[k]) || 0;   // retoma donde se quedó
+      mision = { bot, inicio: ahora, base, ...(prev.sellos ? { sellos: prev.sellos } : {}) };
+      delete pausa[bot];
       await guarda();
       return responde();
     }
     if (accion === "cancelar") {
-      if (mision) { mision = null; await guarda(); }
+      if (mision) {   // abandonar = pausar: se guarda lo avanzado en cada juego
+        const cur = baseDe(await stats());
+        const avance = Object.fromEntries(SPONSORS.map(k => [k, Math.max(0, cur[k] - (Number(mision.base && mision.base[k]) || 0))]));
+        pausa[mision.bot] = { avance, ...(mision.sellos ? { sellos: mision.sellos } : {}) };
+        mision = null; await guarda();
+      }
       return responde();
     }
     if (accion === "reclamar") {
@@ -825,13 +834,10 @@ export async function premiumApi(request, env, url, uidFn = uidDe) {
     }
     if (accion === "sello") {
       if (!mision || mision.bot !== "keke") return responde("sinmision", 400);
-      if (mision.dia === diaMX(ahora)) return responde("hoyya", 400);
-      const st = await stats();
-      if (progresoPremium(st, mision.base).min < PREMIUM_KEKE.minutos) return responde("faltanmin", 400);
-      mision.sellos = (Number(mision.sellos) || 0) + 1;
-      mision.dia = diaMX(ahora);
-      mision.base = baseDe(st);                       // el siguiente sello empieza de cero
-      if (mision.sellos >= PREMIUM_KEKE.sellos) { hastaKeke = Math.max(hastaKeke, ahora) + PREMIUM_KEKE.dias * 86400000; otorgado = ahora; mision = null; }
+      // los sellos ganados con la versión anterior valen 20 minutos cada uno
+      const min = progresoPremium(await stats(), mision.base).min + 20 * (Number(mision.sellos) || 0);
+      if (min < PREMIUM_KEKE.minutos) return responde("faltanmin", 400);
+      hastaKeke = Math.max(hastaKeke, ahora) + PREMIUM_KEKE.dias * 86400000; otorgado = ahora; mision = null;
       await guarda();
       return responde();
     }

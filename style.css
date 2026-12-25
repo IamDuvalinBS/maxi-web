@@ -852,3 +852,17 @@ body.kb #bar,body.kb .fabs{display:none}
 .asfo span{position:absolute;left:0;right:0;bottom:0;display:grid;padding:28px 10px 10px;text-align:left;background:linear-gradient(transparent,#000d)}.asfo b{overflow-wrap:anywhere}.asfo small{font-size:.7rem;opacity:.85}
 .asmover{margin:10px 0;padding:8px 14px;border-radius:12px;border:2px solid var(--bd);color:var(--tx);font-weight:700}
 #as .assheet h2~.asbtn.full{margin-top:8px}
+
+/* Misiones: días de KekeBot y banners desplegables */
+.dias{display:flex;gap:8px;margin-top:10px}
+.dia{flex:1;display:flex;justify-content:center;align-items:center;gap:4px;padding:8px 0;border:2px solid var(--bd);border-radius:12px;color:var(--mu)}
+.dia.si{background:var(--s2);color:var(--tx)}
+.mban summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}
+.mban summary::-webkit-details-marker{display:none}
+.flecha{width:10px;height:10px;margin-right:6px;border-right:3px solid var(--tx);border-bottom:3px solid var(--tx);transform:rotate(45deg);transition:transform .2s}
+.mban[open] .flecha{transform:rotate(225deg)}
+.banprev{height:90px;border-radius:12px;margin:12px 0 8px}
+
+.ayuda summary{width:32px;height:32px;margin:8px 0 0 auto;display:grid;place-items:center;border:2px solid var(--bd);border-radius:50%;font-weight:700;cursor:pointer;list-style:none}
+.ayuda summary::-webkit-details-marker{display:none}
+.ayuda[open]>div{margin:8px 0;padding:12px;background:var(--s2);border-radius:12px;display:grid;gap:8px}
