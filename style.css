@@ -866,3 +866,17 @@ body.kb #bar,body.kb .fabs{display:none}
 .ayuda summary{width:32px;height:32px;margin:8px 0 0 auto;display:grid;place-items:center;border:2px solid var(--bd);border-radius:50%;font-weight:700;cursor:pointer;list-style:none}
 .ayuda summary::-webkit-details-marker{display:none}
 .ayuda[open]>div{margin:8px 0;padding:12px;background:var(--s2);border-radius:12px;display:grid;gap:8px}
+
+.mcab{display:flex;justify-content:space-between;align-items:flex-start;flex-wrap:wrap;gap:8px}
+.mcab .ayuda{margin-left:auto}.mcab .ayuda[open]{flex-basis:100%}
+.mcab .ayuda summary{margin-top:0}
+.recom summary{display:flex;justify-content:space-between;align-items:center;cursor:pointer;list-style:none}
+.recom summary::-webkit-details-marker{display:none}
+.recom[open] .flecha{transform:rotate(225deg)}
+.carru{display:flex;gap:16px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:12px}
+.slide{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always}
+.num{text-align:center;margin-top:12px}
+.preg{margin:auto;width:min(320px,88vw);padding:20px;border-radius:20px;border:2px solid var(--bd);background:var(--s1);color:var(--tx)}
+.preg::backdrop{background:#000a}
+.preg input{width:100%;margin-top:12px}
+.preg form>div{display:flex;justify-content:flex-end;gap:10px;margin-top:16px}
