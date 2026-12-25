@@ -84,7 +84,7 @@ MODS.push(async (a, t) => {
     else if (a === 'dmas') { const c = t.closest('.dest'); c.classList.toggle('open'); t.textContent = c.classList.contains('open') ? 'Ver menos' : 'Ver más'; }
     else if (a === 'pin' && p) { await P.doc(p.id).update({ pin: !p.pin }); await loadPosts(); }
     else if (a === 'edit' && p) { pf = { id: p.id, titulo: p.titulo || '', texto: p.texto || '', img: p.img || null, bt: (p.btn && p.btn.t) || '', bu: (p.btn && p.btn.u) || '', pin: !!p.pin }; render(); const f = $('.pform'); if (f) f.scrollIntoView({ block: 'center' }); }
-    else if (a === 'del' && p) { if (confirm('¿Eliminar esta publicación?')) { await P.doc(p.id).delete(); toast('Eliminado'); await loadPosts(); } }
+    else if (a === 'del' && p) { if ((await pregunta('¿Eliminar esta publicación?'))) { await P.doc(p.id).delete(); toast('Eliminado'); await loadPosts(); } }
     else if (a === 'addowner') {
       const q = await db.collection('perfiles').where('idn', '==', ($('#oid').value || '').trim()).limit(1).get();
       if (q.empty) { toast('No existe ese ID.'); return true; }

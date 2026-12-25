@@ -195,7 +195,7 @@ async function comentar() {
   catch (e) { i.value = tx; toast(errMsg(e)); }
 }
 async function borraNoticia() {
-  if (!nd || !nd.d || !confirm('¿Eliminar esta publicación? No se puede deshacer.')) return;
+  if (!nd || !nd.d || !(await pregunta('¿Eliminar esta publicación? No se puede deshacer.'))) return;
   const ref = db.collection('noticias').doc(nd.id);
   try {
     for (const sub of ['partes', 'com', 'reac']) { const q = await ref.collection(sub).get(); for (let i = 0; i < q.docs.length; i += 400) { const b = db.batch(); q.docs.slice(i, i + 400).forEach(d => b.delete(d.ref)); await b.commit(); } }
@@ -212,7 +212,7 @@ MODS.push(async (a, t) => {
   if (a === 'ncom') { await comentar(); return true; }
   if (a === 'ndel') { await borraNoticia(); return true; }
   if (a === 'ncdel') {
-    if (!nd || !confirm('¿Eliminar este comentario?')) return true;
+    if (!nd || !(await pregunta('¿Eliminar este comentario?'))) return true;
     const ref = db.collection('noticias').doc(nd.id), b = db.batch();
     b.delete(ref.collection('com').doc(t.dataset.id)); b.update(ref, { ncom: firebase.firestore.FieldValue.increment(-1) });
     try { await b.commit(); nd.com = nd.com.filter(x => x.id !== t.dataset.id); nd.d.ncom = Math.max(0, (nd.d.ncom || 1) - 1); pintaCom(); } catch (e) { toast(errMsg(e)); }

@@ -251,7 +251,7 @@ MODS.push(async (a, t) => {
     case 'svheart': await svManda('Le gustó tu estado'); toast('Le diste me gusta'); return true;
     case 'svrsend': { const i = $('#svr'); if (i && i.value.trim()) { const v = i.value.trim(); i.value = ''; i.blur(); await svManda(v); } return true; }
     case 'svdel': {
-      if (!sv || !confirm('¿Eliminar este estado?')) return true;
+      if (!sv || !(await pregunta('¿Eliminar este estado?'))) return true;
       const x = sv.l[sv.i]; svCierra(false);
       try { await db.collection('estados').doc(x.id).delete(); } catch (e) { toast(errMsg(e) + ' [estados]'); }
       estLoad(); return true;
@@ -259,7 +259,7 @@ MODS.push(async (a, t) => {
     case 'iasend': { const i = $('#iam'); if (!i) return true; const v = i.value; i.value = ''; i.style.height = ''; await iaEnvia(v); return true; }
     case 'iachip': await iaEnvia(t.dataset.t); return true;
     case 'iacp': { const m = iaLoad()[+t.dataset.i]; if (m) copia(m.tx); return true; }
-    case 'ianew': if (confirm('¿Empezar una conversación nueva?')) { iaMsgs = []; iaSave(); const el = $('#iamsgs'); if (el) el._h = null; iaPinta(); } return true;
+    case 'ianew': if ((await pregunta('¿Empezar una conversación nueva?'))) { iaMsgs = []; iaSave(); const el = $('#iamsgs'); if (el) el._h = null; iaPinta(); } return true;
   }
   return false;
 });

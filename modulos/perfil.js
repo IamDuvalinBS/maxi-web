@@ -63,19 +63,21 @@ function jugadaFin() {
 window.addEventListener('pagehide', () => { if (TJ) { acumula(); gStats(); } });
 
 // ---- Pantallas ----
+let misX = 0;
+document.addEventListener('scroll', e => { if (e.target.classList && e.target.classList.contains('carru') && e.target.clientWidth) misX = e.target.scrollLeft; }, true);
 const misAbierta = {};   // recuerda cuáles abriste aunque la pantalla se vuelva a dibujar
 document.addEventListener('toggle', e => { const id = e.target.dataset && e.target.dataset.mis; if (id) misAbierta[id] = e.target.open; }, true);
 function misionesView() {
   const s = stats(), rc = perfil.rec || {};
-  return `<section class="card"><div class="ti">${ic('target', 24)}<span>Misiones</span></div><p class="mu">Juega y gana premios.</p></section>` + (typeof premiumCard === 'function' ? premiumCard() : '') + MIS.map(m => {
+  const html = `<section class="card"><div class="mcab"><div class="ti">${ic('target', 24)}<span>Misiones</span></div>${typeof prAyuda === 'function' ? prAyuda() : ''}</div><p class="mu">Juega y gana premios.</p></section>` + (typeof premiumCard === 'function' ? premiumCard() : '') + `<details class="card recom" data-mis="recom"${misAbierta.recom ? ' open' : ''}><summary><span>${ic('gift', 18)} <b>Recompensas</b></span><span class="flecha"></span></summary><p class="mu">Desliza de lado para ver más.</p><div class="carru">` + MIS.map((m, i) => {
     const p = owner ? m.meta : Math.floor(m.f(s)), ok = p >= m.meta;
     const premio = owner ? `<span class="ok">${ic('crown', 14)} Desbloqueada</span>` : rc[m.id] ? `<span class="ok">${ic('check', 14)} Reclamada</span>` : ok ? `<button class="btn" data-a="reclamar" data-id="${m.id}">Reclamar</button>` : '';
     const n = `<span class="mu">${Math.min(p, m.meta)}/${m.meta} ${m.u}</span>`;
     const cuerpo = `<p class="mu">${m.d}</p><div class="jbar"><div style="transform:scaleX(${Math.min(1, p / m.meta)})"></div></div><div class="mr"><span class="gi">${ic('gift', 18)}</span>${cosPrev(m.rec)}<span>${esc(COS[m.rec].n)}</span>${premio}</div>`;
-    if (COS[m.rec].t !== 'portada') return `<section class="card ms"><div class="mt"><b>${m.t}</b>${n}</div>${cuerpo}</section>`;
-    const listo = ok && !owner && !rc[m.id];
-    return `<details class="card ms mban" data-mis="${m.id}"${(misAbierta[m.id] ?? listo) ? ' open' : ''}><summary><span><b>${m.t}</b><br>${listo ? '<span class="ok">Premio listo</span>' : n}</span><span class="flecha"></span></summary><div class="banprev" style="background:${COS[m.rec].c}"></div>${cuerpo}</details>`;
-  }).join('');
+    return `<section class="ms slide"><div class="mt"><b>${m.t}</b>${n}</div>${cuerpo}<p class="mu num">${i + 1} de ${MIS.length}</p></section>`;
+  }).join('') + '</div></details>';
+  setTimeout(() => { const c = document.querySelector('.carru'); if (c) c.scrollLeft = misX; });   // no volver a la primera al redibujar
+  return html;
 }
 function perfilView() {
   const s = stats(), p = perfil, cos = owner ? Object.fromEntries(Object.keys(COS).map(k => [k, 1])) : (p.cos || {}), eq = p.eq || {}, ks = Object.keys(COS), tengo = ks.filter(k => cos[k]).length;
@@ -102,3 +104,15 @@ MODS.push(async (a, t) => {
   if (a === 'bio') { const v = ($('#bio').value || '').trim().slice(0, 80); perfil = { ...perfil, bio: v }; await guardaPerfil({ bio: v }); toast('Guardado'); return true; }
   return false;
 });
+
+// Ventana propia en vez de confirm()/prompt() del navegador (que enseñan la dirección de la página)
+function pregunta(texto, conTexto) {
+  return new Promise(res => {
+    const d = document.createElement('dialog'); d.className = 'preg';
+    d.innerHTML = `<form method="dialog"><p></p>${conTexto ? '<input inputmode="tel">' : ''}<div><button class="btn sec sm" value="no">Cancelar</button><button class="btn sm" value="si">Aceptar</button></div></form>`;
+    d.querySelector('p').textContent = texto;
+    d.querySelector('form').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); d.close('si'); } });
+    d.onclose = () => { const si = d.returnValue === 'si'; res(conTexto ? (si ? d.querySelector('input').value : null) : si); d.remove(); };
+    document.body.appendChild(d); d.showModal();
+  });
+}

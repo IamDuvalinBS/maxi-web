@@ -33,7 +33,7 @@ function prTarjeta(bot) {
   const keke = bot === 'keke', dias = keke ? 10 : 15;
   const hd = `<b>${ic('crown', 18)} Premium ${keke ? 'KekeBot' : 'Mambo'} · ${dias} días</b>`;
   const intro = `<p class="mu">${keke ? 'Comandos premium de KekeBot.' : 'Comandos +18 y premium de Mambo.'}</p>`;
-  const caja = (estado, cuerpo) => `<section class="card ms"><div class="mt">${hd}${estado}</div>${prAyuda(bot)}${intro}${cuerpo}</section>`;
+  const caja = (estado, cuerpo) => `<section class="card ms"><div class="mt">${hd}${estado}</div>${intro}${cuerpo}</section>`;
   const vincula = waLink === false ? `<div class="mr"><span class="mu">Falta tu WhatsApp.</span><a class="btn sec sm" href="#perfil">Vincular</a></div>` : '';
   if (typeof owner !== 'undefined' && owner) return caja('', `<div class="mr"><span class="ok">${ic('crown', 14)} Owner: premium permanente</span></div>`);
   prCarga();
@@ -57,16 +57,16 @@ function prTarjeta(bot) {
   }
   return caja('<span class="mu">en curso</span>', `${cuerpo}<div class="mr">${prBoton('premiumcancel', 'Pausar misión', 'btn sec sm')}</div>${vincula}`);
 }
-// Botón (?) de cada misión premium; perfil.js recuerda si está abierto (data-mis)
-function prAyuda(bot) {
-  if (!PR || !PR.reglas || !PR.keke) return '';
-  const keke = bot === 'keke', r = PR.reglas, k = PR.keke, id = 'ayuda-' + bot;
-  const meta = keke ? `Junta <b>${k.minutos} minutos</b> de juego.` : `Junta <b>${r.minutos} minutos</b> y juega <b>${r.juegos} juegos distintos</b>, al menos ${r.minPorJuego} min en cada uno.`;
-  return `<details class="ayuda" data-mis="${id}"${misAbierta[id] ? ' open' : ''}><summary aria-label="Cómo funciona">?</summary><div>
-    <p><b>Cómo funciona:</b> toca "Empezar misión", juega y al completar toca "Reclamar premium". Dura ${keke ? k.dias : r.dias} días.</p>
-    <p><b>Cómo avanzas:</b> ${meta} Solo cuentan los juegos patrocinadores y solo mientras la misión está activa. Puedes hacerlo en un día o en varios.</p>
-    <p><b>Si la pausas:</b> no pierdes nada. Al continuarla sigues donde ibas. Lo que juegues en pausa no cuenta.</p>
-    <p>Solo puedes tener una misión premium activa a la vez.</p></div></details>`;
+// Un solo (?) arriba de Misiones que explica el sistema premium; perfil.js recuerda si está abierto (data-mis)
+function prAyuda() {
+  if (!user || !PR || !PR.reglas || !PR.keke) return '';
+  const r = PR.reglas, k = PR.keke;
+  return `<details class="ayuda" data-mis="ayuda"${misAbierta.ayuda ? ' open' : ''}><summary aria-label="Cómo funciona el premium">?</summary><div>
+    <p><b>Premium:</b> completa una misión jugando y desbloquea comandos premium del bot.</p>
+    <p><b>Mambo (${r.dias} días):</b> ${r.minutos} min y ${r.juegos} juegos distintos, ${r.minPorJuego} min mínimo en cada uno.</p>
+    <p><b>KekeBot (${k.dias} días):</b> ${k.minutos} min. En un día o en varios.</p>
+    <p>Solo avanzas en juegos patrocinadores y con la misión activa. Solo una misión a la vez.</p>
+    <p><b>Empezar / Continuar:</b> activa la misión.<br><b>Jugar ahora:</b> te lleva a los juegos.<br><b>Pausar:</b> guarda tu avance; lo que juegues en pausa no cuenta.<br><b>Reclamar premium:</b> lo activa al completar.<br><b>Vincular:</b> conecta tu WhatsApp para usarlo en el bot.</p></div></details>`;
 }
 function premiumCard() {
   if (!user || !perfil) return '';

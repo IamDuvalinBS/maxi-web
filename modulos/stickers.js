@@ -58,7 +58,7 @@ MODS.push(async (a, t) => {
     } catch (er) { toast(errMsg(er)); t.disabled = false; }
   }
   else if (a === 'stkdel') {
-    if (!confirm('¿Eliminar este sticker?')) return true;
+    if (!(await pregunta('¿Eliminar este sticker?'))) return true;
     try { await db.collection('stickers').doc(t.dataset.id).delete(); await cargaComunidad(); pintaPan(); toast('Sticker eliminado'); } catch (er) { toast(errMsg(er)); }
   }
   return true;

@@ -95,7 +95,7 @@ async function mxHaz(k, m) {
   if (k === 'ed') { waResp = null; waEdit = { id: m.id, tx: m.tx }; const i = $('#cm'); if (i) { i.value = m.tx; autoH(i); i.focus(); } barraPinta(); return; }
   if (k === 'del') {
     if (esBot) return waQuita(m);
-    if (!confirm('¿Eliminar este mensaje para los dos?')) return;
+    if (!(await pregunta('¿Eliminar este mensaje para los dos?'))) return;
     try { await db.collection('chats').doc(cidOf(otro())).collection('msgs').doc(m.id).delete(); } catch (e) { toast(errMsg(e)); }
   }
 }

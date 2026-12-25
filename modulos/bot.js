@@ -64,7 +64,7 @@ function waCardBase() {
 MODS.push(async (a, t) => {
   if (a === 'wagen') {
     const al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', r = crypto.getRandomValues(new Uint8Array(8)), code = [...r].map(x => al[x % al.length]).join('');
-    const num = (prompt('Escribe tu número de WhatsApp con código de país (ej. 57 300 1234567). El código solo servirá desde ese número.') || '').replace(/\D/g, '');
+    const num = ((await pregunta('Escribe tu número de WhatsApp con código de país (ej. 57 300 1234567). El código solo servirá desde ese número.', true)) || '').replace(/\D/g, '');
     if (!/^\d{8,16}$/.test(num)) { toast('Número no válido'); return true; }
     try {
       if (waCode) db.collection('vinculos').doc(waCode.code).delete().catch(() => {});
@@ -76,7 +76,7 @@ MODS.push(async (a, t) => {
   }
   if (a === 'wacopy') { try { await navigator.clipboard.writeText('.vincular ' + waCode.code); toast('Copiado'); } catch (_) { toast('Copia el código a mano'); } return true; }
   if (a === 'wades') {
-    if (!confirm('¿Desvincular tu WhatsApp de esta cuenta?')) return true;
+    if (!(await pregunta('¿Desvincular tu WhatsApp de esta cuenta?'))) return true;
     try { await db.collection('botlink').doc(user.uid).delete(); await db.collection('botperfil').doc(user.uid).delete(); toast('WhatsApp desvinculado'); } catch (e) { toast(errMsg(e)); }
     return true;
   }
